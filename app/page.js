@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import snapshot from "../data/snapshot.json";
 import { COURSES, level } from "../lib/courses";
-import { crmPost } from "../lib/post";
+import { postFields } from "../lib/post";
+import PostPicker from "./PostPicker";
 
 const day = (offset = 0) => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
 const nice = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -40,6 +41,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [shown, setShown] = useState(60);
   const [mounted, setMounted] = useState(false);
   const set = (k, v) => { setF((s) => ({ ...s, [k]: v })); setShown(60); };
@@ -56,7 +58,7 @@ export default function Home() {
     read(); addEventListener("popstate", read); addEventListener("hashchange", read);
     return () => { removeEventListener("popstate", read); removeEventListener("hashchange", read); };
   }, []);
-  useLayoutEffect(() => { window.scrollTo(0, openUrl ? 0 : listScroll.current); }, [openUrl]);
+  useLayoutEffect(() => { setPicking(false); window.scrollTo(0, openUrl ? 0 : listScroll.current); }, [openUrl]);
   // IT park descriptions are loaded when the job is opened
   const [parks, setParks] = useState({});
   useEffect(() => {
@@ -135,9 +137,8 @@ export default function Home() {
     catch { say("Could not copy. Use Download CSV instead."); }
   }
 
-  async function copyPost(j, description) {
-    const { text, blank } = crmPost(j, description);
-    try { await navigator.clipboard.writeText(text); say(blank.length ? `Copied. Not found, add yourself: ${blank.join(", ")}.` : "Copied. Check the details before sharing."); }
+  async function copyPost(text) {
+    try { await navigator.clipboard.writeText(text); setPicking(false); say("Copied. Paste into WhatsApp."); }
     catch { say("Could not copy. Allow clipboard access and try again."); }
   }
 
@@ -199,7 +200,7 @@ export default function Home() {
               <a className="visit" href={j.url} target="_blank" rel="noopener noreferrer">Visit job site ↗</a>
               <small className="center">Opens {host(j.url)} in a new tab</small>
             </div>
-            <button className="copy" disabled={park.loading} onClick={() => copyPost(j, text)}>{park.loading ? "Loading job details…" : "⧉ Copy job post"}</button>
+            <button className="copy" disabled={park.loading} onClick={() => setPicking(true)}>{park.loading ? "Loading job details…" : "⧉ Copy job post"}</button>
             {Actions({ j })}
             <section><h2>Job description</h2>
               {text ? <p className="desc">{text}</p>
@@ -210,6 +211,7 @@ export default function Home() {
             </section>
           </article>)}
       </main>
+      {j && picking && <PostPicker fields={postFields(j, text)} onCopy={copyPost} onClose={() => setPicking(false)} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </>);
   }
