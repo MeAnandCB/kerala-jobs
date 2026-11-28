@@ -1,0 +1,5 @@
+import "./globals.css";
+export const metadata = { title: "Kerala Placement Hub", description: "Job openings for Luminar Technolab courses" };
+export default function Layout({ children }) {
+  return (<html lang="en"><body>{children}</body></html>);
+}
