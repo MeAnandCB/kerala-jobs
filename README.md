@@ -18,7 +18,7 @@
 | Himalayas, Jobicy, Remotive | none | Remote jobs only | Keep source links. Do not re-post their jobs to other job boards. |
 
 Results are saved in `.cache/` for 6 to 48 hours to respect request limits.
-The IT park list in `data/snapshot.json` does not update by itself.
+The IT park list in `data/snapshot.json` does not update by itself. Its job descriptions are read from the park's job page when you open a job, and saved for 24 hours (`lib/parks.js`).
 Shortlist, verified marks and manual jobs are stored in your browser. Download the CSV for a copy.
 
 On your computer the app has no password unless you set APP_PASSWORD.

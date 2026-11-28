@@ -1,17 +1,28 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import snapshot from "../data/snapshot.json";
 import { COURSES, level } from "../lib/courses";
+import { crmPost } from "../lib/post";
 
 const day = (offset = 0) => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
 const nice = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const norm = (j) => [j.title, j.company, j.city].join("|").toLowerCase().replace(/[^a-z0-9|]/g, "");
+const fullDate = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const jobHash = (url) => "#job=" + encodeURIComponent(url);
+const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "the job site"; } };
+const parkUrls = new Set(snapshot.jobs.map((j) => j.url));
+// Browsers allow a site about 5 MB. The newest jobs keep their full text, leaving room for the shortlist.
+const fit = (jobs, room = 3_000_000) => jobs.map((j) => (!j.description || (room -= j.description.length) >= 0 ? j : { ...j, description: "" }));
 
 function useStored(key, initial) {
   const [value, setValue] = useState(initial);
   const [ready, setReady] = useState(false);
   useEffect(() => { try { const v = localStorage.getItem(key); if (v) setValue(JSON.parse(v)); } catch {} setReady(true); }, [key]);
-  useEffect(() => { if (ready) try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }, [key, value, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch { try { localStorage.setItem(key, JSON.stringify(value, (k, v) => (k === "description" ? undefined : v))); } catch {} } // storage full: keep the jobs, drop long text
+  }, [key, value, ready]);
   return [value, setValue];
 }
 
@@ -36,6 +47,33 @@ export default function Home() {
 
   useEffect(() => { setMounted(true); fetch("/api/jobs").then((r) => r.json()).then((d) => setProviders(d.providers)).catch(() => say("Could not read API status")); }, []);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+
+  // The open job is kept in the address (#job=…), so Back returns to the list with its filters
+  const [openUrl, setOpenUrl] = useState("");
+  const listScroll = useRef(0);
+  useEffect(() => {
+    const read = () => { let url = ""; try { if (location.hash.startsWith("#job=")) url = decodeURIComponent(location.hash.slice(5)); } catch {} setOpenUrl(url); };
+    read(); addEventListener("popstate", read); addEventListener("hashchange", read);
+    return () => { removeEventListener("popstate", read); removeEventListener("hashchange", read); };
+  }, []);
+  useLayoutEffect(() => { window.scrollTo(0, openUrl ? 0 : listScroll.current); }, [openUrl]);
+  // IT park descriptions are loaded when the job is opened
+  const [parks, setParks] = useState({});
+  useEffect(() => {
+    if (!parkUrls.has(openUrl) || parks[openUrl]?.text) return;
+    const keep = (result) => setParks((p) => ({ ...p, [openUrl]: result }));
+    keep({ loading: true });
+    fetch("/api/description?url=" + encodeURIComponent(openUrl)).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d) => keep({ text: d.description })).catch((status) => keep({ failed: true, gone: status === 410 }));
+  }, [openUrl]);
+  function openJob(url) { listScroll.current = window.scrollY; history.pushState({ kphJob: true }, "", jobHash(url)); setOpenUrl(url); }
+  function backToList() {
+    if (history.state?.kphJob) return history.back();
+    history.replaceState(null, "", location.pathname + location.search); setOpenUrl("");
+  }
+  // A tap anywhere on a card or row opens its details; the controls inside keep their own job
+  const tap = (url) => (e) => { if (!e.target.closest("a, button, input, select, .actions") && !String(window.getSelection())) openJob(url); };
+  const jobLink = (j) => <a href={jobHash(j.url)} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); openJob(j.url); }}>{j.title}</a>;
 
   // earlier entries win; the same title, company and city from two sources shows once
   const all = useMemo(() => {
@@ -75,7 +113,7 @@ export default function Home() {
       const d = await r.json();
       setReports(d.reports);
       const urls = new Set(d.jobs.map((j) => j.url));
-      setLive((old) => [...d.jobs, ...old.filter((j) => !urls.has(j.url) && j.fetched >= day(-30))]);
+      setLive((old) => fit([...d.jobs, ...old.filter((j) => !urls.has(j.url) && j.fetched >= day(-30))]));
       say(`${d.jobs.length} live openings received`);
     } catch { say("Refresh failed. Check that the app is still running."); }
     setBusy(false);
@@ -95,6 +133,12 @@ export default function Home() {
       `${i + 1}. ${j.title}\n${j.company}, ${j.city}\nLast date: ${nice(j.closing)} | Source: ${j.source}\n${j.url}`).join("\n\n");
     try { await navigator.clipboard.writeText(text); const n = saved.filter((j) => !marks[j.url]?.verified).length; say(n ? `Copied. ${n} not yet verified.` : "Copied. Paste into WhatsApp or email."); }
     catch { say("Could not copy. Use Download CSV instead."); }
+  }
+
+  async function copyPost(j, description) {
+    const { text, blank } = crmPost(j, description);
+    try { await navigator.clipboard.writeText(text); say(blank.length ? `Copied. Not found, add yourself: ${blank.join(", ")}.` : "Copied. Check the details before sharing."); }
+    catch { say("Could not copy. Allow clipboard access and try again."); }
   }
 
   function add(e) {
@@ -130,12 +174,51 @@ export default function Home() {
       <input aria-label="Number of openings" placeholder="Openings: NA" value={m.openings ?? (j.openings === "NA" ? "" : j.openings)} onChange={(e) => mark(j.url, { openings: e.target.value.replace(/\D/g, "") })} />
     </div>); };
   const soon = (j) => j.closing !== "NA" && j.closing <= day(3);
+  const themeButton = <button className="ghost" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "☀ Light" : "☾ Dark"}</button>;
+  const tags = (j) => <div className="tags"><span>📍 {j.city}</span><span>{level(j.title)}</span>{j.courses.map((c) => <span key={c} className="tag" style={{ "--c": COURSES[c]?.color }}>{COURSES[c]?.name}</span>)}</div>;
+
+  if (openUrl) {
+    const j = all.find((x) => x.url === openUrl) || [...manual, ...snapshot.jobs, ...live].find((x) => x.url === openUrl);
+    const m = (j && marks[j.url]) || {};
+    const park = parks[openUrl] || {};
+    const text = j?.description || park.text;
+    return (<>
+      <header className="hero slim">
+        <div className="wrap narrow"><nav><button className="ghost" onClick={backToList}>← Back to jobs</button>{themeButton}</nav></div>
+      </header>
+      <main className="wrap narrow">
+        {!j ? <div className="panel detail empty"><p>This job is no longer in your list.</p><button onClick={backToList}>Back to jobs</button></div> : (
+          <article className="panel detail" style={{ "--c": COURSES[j.courses[0]]?.color }}>
+            <header><div className="avatar">{j.company.slice(0, 1).toUpperCase()}</div><div><h1>{j.title}</h1><small>{j.company}</small></div></header>
+            {tags(j)}
+            <dl className="facts">
+              {[["Location", j.city], ["Posted", fullDate(j.posted)], ["Last date", fullDate(j.closing)], ["Openings", m.openings || j.openings], ["Source", j.source], ["Verified on", m.verified ? fullDate(m.verified) : "Not verified"]]
+                .map(([name, v]) => <div key={name}><dt>{name}</dt><dd className={name === "Last date" && soon(j) ? "soon" : ""}>{v}</dd></div>)}
+            </dl>
+            <div>
+              <a className="visit" href={j.url} target="_blank" rel="noopener noreferrer">Visit job site ↗</a>
+              <small className="center">Opens {host(j.url)} in a new tab</small>
+            </div>
+            <button className="copy" disabled={park.loading} onClick={() => copyPost(j, text)}>{park.loading ? "Loading job details…" : "⧉ Copy job post"}</button>
+            {Actions({ j })}
+            <section><h2>Job description</h2>
+              {text ? <p className="desc">{text}</p>
+                : park.loading ? <p className="muted" role="status">Loading the full description from {j.source}…</p>
+                : park.gone ? <p className="soon" role="alert">{j.source} no longer has this job page, so it may be closed. Check before sharing it with students.</p>
+                : park.failed ? <p className="muted">Could not load the description from {j.source}. Tap “Visit job site” to read it.</p>
+                : <p className="muted">No description has been collected for this job. Tap “Visit job site” to read it.</p>}
+            </section>
+          </article>)}
+      </main>
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </>);
+  }
 
   return (<>
     <header className="hero">
       <div className="wrap">
         <nav><strong>◆ Kerala Placement Hub</strong>
-          <button className="ghost" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "☀ Light" : "☾ Dark"}</button></nav>
+          {themeButton}</nav>
         <h1>Find the right opening for every student</h1>
         <p>Luminar Technolab courses · IT park list collected {nice(snapshot.collected)} · live APIs on demand</p>
         <div className="search">
@@ -187,17 +270,17 @@ export default function Home() {
 
           {view === "cards" ? (
             <div className="grid">{jobs.slice(0, shown).map((j) => (
-              <article key={j.url} className="card" style={{ "--c": COURSES[j.courses[0]]?.color }}>
+              <article key={j.url} className="card" style={{ "--c": COURSES[j.courses[0]]?.color }} onClick={tap(j.url)}>
                 <header><div className="avatar">{j.company.slice(0, 1).toUpperCase()}</div>
-                  <div><a href={j.url} target="_blank" rel="noopener">{j.title}</a><small>{j.company}</small></div></header>
-                <div className="tags"><span>📍 {j.city}</span><span>{level(j.title)}</span>{j.courses.map((c) => <span key={c} className="tag" style={{ "--c": COURSES[c]?.color }}>{COURSES[c]?.name}</span>)}</div>
+                  <div>{jobLink(j)}<small>{j.company}</small></div></header>
+                {tags(j)}
                 <div className="meta"><span>Posted {nice(j.posted)}</span><span className={soon(j) ? "soon" : ""}>Last date {nice(j.closing)}</span><span>{j.source}</span></div>
                 {Actions({ j })}
               </article>))}</div>
           ) : jobs.length > 0 && (
             <div className="panel scroll"><table>
               <thead><tr>{["Posted", "Job", "City", "Level", "Last date", "Source", "Actions"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-              <tbody>{jobs.slice(0, shown).map((j) => (<tr key={j.url}><td>{nice(j.posted)}</td><td><a href={j.url} target="_blank" rel="noopener">{j.title}</a><small>{j.company}</small></td><td>{j.city}</td><td>{level(j.title)}</td><td className={soon(j) ? "soon" : ""}>{nice(j.closing)}</td><td>{j.source}</td>
+              <tbody>{jobs.slice(0, shown).map((j) => (<tr key={j.url} className="row" onClick={tap(j.url)}><td>{nice(j.posted)}</td><td>{jobLink(j)}<small>{j.company}</small></td><td>{j.city}</td><td>{level(j.title)}</td><td className={soon(j) ? "soon" : ""}>{nice(j.closing)}</td><td>{j.source}</td>
                 <td>{Actions({ j })}</td></tr>))}</tbody></table></div>
           )}
           {jobs.length > shown && <button className="more" onClick={() => setShown(shown + 60)}>Show more</button>}
