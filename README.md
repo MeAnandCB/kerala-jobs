@@ -1,7 +1,7 @@
 # Kerala Placement Hub (Next.js)
 
 ## Run
-1. Needs Node.js 20.9 or newer (nodejs.org).
+1. Needs Node.js 22 or newer (nodejs.org).
 2. In Terminal, inside this folder: `npm install` then `npm run dev`
 3. Open http://127.0.0.1:3000
 
@@ -19,9 +19,20 @@
 
 Results are saved in `.cache/` for 6 to 48 hours to respect request limits.
 The IT park list in `data/snapshot.json` does not update by itself. To refresh it, run `npm run update-jobs` (needs Node.js 22.12 or newer), then build the app again. Its job descriptions are read from the park's job page when you open a job, and saved for 24 hours (`lib/parks.js`).
-Shortlist, verified marks and manual jobs are stored in your browser. Download the CSV for a copy.
+Shortlist, verified marks and manual jobs are stored in your browser. With Firebase set up, shortlist and verified marks are saved there too. Download the CSV for a copy.
 
 On your computer the app has no password unless you set APP_PASSWORD.
+
+## Save the shortlist and verified marks in Firebase
+Without this, the marks stay in one browser. With it, every device that opens the app shows the same ones.
+
+1. At console.firebase.google.com, sign in with a Google account and create a project. Google Analytics is not needed. Stay on the free Spark plan.
+2. Under Databases & Storage, open Firestore and add a database: Standard edition, the default database ID, location asia-south1 (Mumbai), **production mode**. The location cannot be changed later. Production mode blocks all browsers; the app's server still has access, so leave the rules as they are.
+3. In Project settings, open Service accounts and choose Generate new private key. A file is downloaded. It gives full access to the project: do not share or commit it.
+4. In this folder run `npm run connect-firebase -- "/path/to/the-key.json"`, then build and restart the app. Delete the downloaded file afterwards.
+5. For the hosted site, add `FIREBASE_SERVICE_ACCOUNT` in the Vercel project's environment variables (Production), with the value from `.env.local`, then redeploy. This copies the value without showing it: `grep '^FIREBASE_SERVICE_ACCOUNT=' .env.local | cut -d= -f2- | tr -d '\n' | pbcopy`
+
+Saved in the `marks` collection, one record per job: shortlisted, verified date, number of openings, and the job's title, company, city, source, dates, courses and link. The job description is not saved. Marks already in a browser are uploaded the first time it connects. Other devices show changes when the page is reloaded. Removing a mark keeps the record, with shortlisted and verified switched off.
 
 ## Host on Vercel
 Double-click `deploy.command`. The hosted site requires APP_PASSWORD; each browser asks for it once and stays signed in for up to a year, until you change the password. Vercel's free Hobby plan is for non-commercial personal use only.

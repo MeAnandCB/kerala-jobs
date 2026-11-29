@@ -3,3 +3,6 @@ node_modules
 .cache
 .env.local
 .vercel
+# Firebase key files: never commit or upload them
+*firebase-adminsdk*.json
+serviceAccount*.json

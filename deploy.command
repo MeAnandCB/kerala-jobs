@@ -16,7 +16,7 @@ if [ -f .env.local ]; then
   if [ "$yes" = "y" ]; then
     while IFS='=' read -r name value || [ -n "$name" ]; do
       value="${value%$'\r'}"
-      case "$name" in ADZUNA_*|JOOBLE_*|JSEARCH_*|CAREERJET_*|GREENHOUSE_*|LEVER_*)
+      case "$name" in ADZUNA_*|JOOBLE_*|JSEARCH_*|CAREERJET_*|GREENHOUSE_*|LEVER_*|FIREBASE_*)
         [ -n "$value" ] && { printf '%s' "$value" | vc env add "$name" production --force || fail "Could not save $name."; } ;;
       esac
     done < .env.local

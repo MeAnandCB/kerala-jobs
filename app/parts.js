@@ -1,6 +1,19 @@
 // Display pieces of the page. They live outside the page component so that typing in a card never rebuilds it.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Icon from "./Icon";
+
+// A value that is remembered in this browser
+export function useStored(key, initial) {
+  const [value, setValue] = useState(initial);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { try { const v = localStorage.getItem(key); if (v) setValue(JSON.parse(v)); } catch {} setReady(true); }, [key]);
+  useEffect(() => {
+    if (!ready) return;
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch { try { localStorage.setItem(key, JSON.stringify(value, (k, v) => (k === "description" ? undefined : v))); } catch {} } // storage full: keep the jobs, drop long text
+  }, [key, value, ready]);
+  return [value, setValue];
+}
 
 export const day = (offset = 0) => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
 export const nice = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });

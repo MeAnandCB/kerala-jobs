@@ -5,7 +5,8 @@ import { COURSES, level } from "../lib/courses";
 import { postFields } from "../lib/post";
 import PostPicker from "./PostPicker";
 import Icon from "./Icon";
-import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape } from "./parts";
+import { useCloudMarks } from "./useCloudMarks";
+import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape, useStored } from "./parts";
 
 const norm = (j) => [j.title, j.company, j.city].join("|").toLowerCase().replace(/[^a-z0-9|]/g, "");
 const fullDate = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -14,18 +15,6 @@ const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, "")
 const parkUrls = new Set(snapshot.jobs.map((j) => j.url));
 // Browsers allow a site about 5 MB. The newest jobs keep their full text, leaving room for the shortlist.
 const fit = (jobs, room = 3_000_000) => jobs.map((j) => (!j.description || (room -= j.description.length) >= 0 ? j : { ...j, description: "" }));
-
-function useStored(key, initial) {
-  const [value, setValue] = useState(initial);
-  const [ready, setReady] = useState(false);
-  useEffect(() => { try { const v = localStorage.getItem(key); if (v) setValue(JSON.parse(v)); } catch {} setReady(true); }, [key]);
-  useEffect(() => {
-    if (!ready) return;
-    try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch { try { localStorage.setItem(key, JSON.stringify(value, (k, v) => (k === "description" ? undefined : v))); } catch {} } // storage full: keep the jobs, drop long text
-  }, [key, value, ready]);
-  return [value, setValue];
-}
 
 const EMPTY = { q: "", course: "", city: "", source: "", level: "", days: 30, only: "", sort: "posted" };
 
@@ -42,7 +31,7 @@ export default function Home() {
   const [f, setF] = useState(EMPTY);
   const [live, setLive] = useStored("kph-live", []);
   const [manual, setManual] = useStored("kph-manual", []);
-  const [marks, setMarks] = useStored("kph-marks", {});
+  const { marks, mark, extraJobs, cloud, unsent } = useCloudMarks((url) => [...manual, ...snapshot.jobs, ...live].find((j) => j.url === url));
   const [view, setView] = useStored("kph-view", "cards");
   const [theme, setTheme] = useStored("kph-theme", "light");
   const [wide, setWide] = useStored("kph-menu-wide", false); // the side menu with names showing
@@ -63,6 +52,7 @@ export default function Home() {
 
   useEffect(() => { setMounted(true); fetch("/api/jobs").then((r) => r.json()).then((d) => setProviders(d.providers)).catch(() => say("Could not read API status")); }, []);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { if (cloud.state === "error") say("Firebase is not saving. Your marks stay in this browser for now. See Job APIs."); }, [cloud.state]);
 
   // The open job is kept in the address (#job=…), so Back returns to the list with its filters
   const [openUrl, setOpenUrl] = useState("");
@@ -94,12 +84,12 @@ export default function Home() {
   // earlier entries win; the same title, company and city from two sources shows once
   const all = useMemo(() => {
     const urls = new Set(), keys = new Map();
-    return [...manual, ...snapshot.jobs, ...live].filter((j) => {
+    return [...manual, ...snapshot.jobs, ...live, ...extraJobs].filter((j) => {
       const k = norm(j);
       if (urls.has(j.url) || (keys.has(k) && keys.get(k) !== j.source)) return false;
       urls.add(j.url); keys.set(k, j.source); return true;
     });
-  }, [manual, live]);
+  }, [manual, live, extraJobs]);
 
   const match = (j, skip) => {
     const m = marks[j.url] || {}, today = day();
@@ -119,7 +109,6 @@ export default function Home() {
   const saved = all.filter((j) => marks[j.url]?.saved && (j.closing === "NA" || j.closing >= day()));
   const tally = (fn) => Object.entries(jobs.reduce((o, j) => ((o[fn(j)] = (o[fn(j)] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]);
   const uniq = (k) => [...new Set(all.map((j) => j[k]))].sort();
-  const mark = (url, change) => setMarks((m) => ({ ...m, [url]: { ...m[url], ...change } }));
 
   async function refresh() {
     setBusy(true); setReports([]);
@@ -262,7 +251,7 @@ export default function Home() {
     <p className="note">Verify a job before sharing it, and never send students to openings that ask for a fee. NA means not stated or not collected. IT park list collected {nice(snapshot.collected)}.</p>
   </>);
 
-  const job = openUrl ? all.find((x) => x.url === openUrl) || [...manual, ...snapshot.jobs, ...live].find((x) => x.url === openUrl) : null;
+  const job = openUrl ? all.find((x) => x.url === openUrl) || [...manual, ...snapshot.jobs, ...live, ...extraJobs].find((x) => x.url === openUrl) : null;
   const park = parks[openUrl] || {};
   const text = job?.description || park.text;
 
@@ -314,7 +303,16 @@ export default function Home() {
       {!rows.length && <p className="muted">No data</p>}
     </section>);
 
+  const waitingNote = unsent ? ` ${unsent} waiting to be saved.` : "";
+  const storage = {
+    checking: ["off", "Connecting to Firebase…"],
+    off: ["off", "Saved in this browser only. Firebase is not set up."],
+    ok: ["ok", unsent ? `Saving to Firebase.${waitingNote}` : "Saved to Firebase"],
+    error: ["error", `${cloud.note}. Kept in this browser and retried.${waitingNote}`],
+  }[cloud.state];
+
   const apis = () => (<>
+    <div className="api"><i className={storage[0]} /><div><b>Shortlist and verified marks</b><small role="status">{storage[1]}</small></div></div>
     {providers.map((p) => { const r = reports.find((x) => x.id === p.id); const state = r?.state || (p.ready ? "ready" : "off"); return (
       <div key={p.id} className="api"><i className={state} />
         <div><a href={p.site} target="_blank" rel="noopener">{p.id === "adzuna" ? "Jobs by Adzuna" : p.name}</a>
