@@ -37,6 +37,8 @@ Saved in the `marks` collection, one record per job: shortlisted, verified date,
 ## My Sheets
 Menu → My Sheets, under Insights. Five sheets that work like a spreadsheet (type in a cell, move with Enter and the arrow keys, paste rows copied from Excel or Google Sheets): company connections and vacancies, interviews, monthly company updates, individual placements, and targets and performance. "Monthly report (PPT)" turns one month into a designed PowerPoint file.
 
+Verifying a job adds its company and role to Company connections for that month, with the update "New connection". Taking the mark off removes the line again unless you have edited it. Jobs verified earlier are added with "Add verified companies"; "Add connection" types one in by hand.
+
 With Firebase set up, the sheets are saved in the `sheets` collection, one record per line; without it they stay in the browser. **Upload Excel** reads an `.xlsx` or CSV file laid out like the sheets: the monthly company sheet (April | Technology | Status | May | …), or one table per worksheet with a sheet's headings and the month in a MONTH column or the worksheet's name. It shows what would change first. Matching lines are updated from the file (empty cells erase nothing), new ones are added, and lines that are only on the site are kept unless you choose to delete them. The same button takes a backup or data file (`.json`), which only adds lines that are not there yet (including imported lines you deleted). The sheets contain students' names and phone numbers: never commit data or backup files. Set APP_PASSWORD before putting this online.
 
 ## Host on Vercel

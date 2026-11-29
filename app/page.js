@@ -9,6 +9,7 @@ import { useCloudMarks } from "./useCloudMarks";
 import MySheets from "./sheets/MySheets";
 import { useSheets } from "./sheets/useSheets";
 import { saveCsv } from "../lib/csv";
+import { connectionChanges, monthTitle } from "../lib/sheets";
 import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape, useStored } from "./parts";
 
 const norm = (j) => [j.title, j.company, j.city].join("|").toLowerCase().replace(/[^a-z0-9|]/g, "");
@@ -68,10 +69,23 @@ export default function Home() {
     return () => { removeEventListener("popstate", read); removeEventListener("hashchange", read); };
   }, []);
   useLayoutEffect(() => { setPicking(false); setHelping(false); window.scrollTo(0, openUrl || inSheets ? 0 : listScroll.current); }, [openUrl, inSheets]);
-  // the sheets are loaded the first time they are opened, and keep saving after the page is left
+  // the sheets are loaded when first needed, and keep saving after the page is left
   const [wantSheets, setWantSheets] = useState(false);
-  useEffect(() => { if (inSheets) setWantSheets(true); }, [inSheets]);
+  const [toConnect, setToConnect] = useStored("kph-verify-waiting", []); // verify marks not yet written to the sheets
+  useEffect(() => { if (inSheets || toConnect.length) setWantSheets(true); }, [inSheets, toConnect]);
   const sheets = useSheets(wantSheets);
+  useEffect(() => {
+    if (!sheets.loaded || !toConnect.length) return;
+    const result = connectionChanges(sheets.rows, toConnect), last = toConnect[toConnect.length - 1];
+    if (result.changes.length) sheets.change(result.changes);
+    setToConnect([]);
+    const about = (list) => list.find((x) => x.job.url === last.job.url);
+    const added = about(result.added), already = about(result.already);
+    if (added) say(`${added.job.company} added to Company connections, ${monthTitle(added.month)}`);
+    else if (already) say(`${already.job.company} is already in Company connections for ${monthTitle(already.month)}`);
+    else if (about(result.kept)) say("Kept in Company connections because you edited that line");
+    else if (about(result.removed)) say("Removed from Company connections");
+  }, [sheets.loaded, toConnect]);
   // IT park descriptions are loaded when the job is opened
   const [parks, setParks] = useState({});
   useEffect(() => {
@@ -182,10 +196,17 @@ export default function Home() {
     <label className="tag openings">Openings
       <input aria-label="Number of openings" inputMode="numeric" placeholder="NA" value={marks[j.url]?.openings ?? (j.openings === "NA" ? "" : j.openings)} onChange={(e) => mark(j.url, { openings: e.target.value.replace(/\D/g, "") })} />
     </label>);
+  // verifying a job also records its company as a connection of this month
+  function verify(j) {
+    const was = marks[j.url]?.verified || "";
+    mark(j.url, { verified: was ? "" : day() });
+    setToConnect((list) => [...list, { add: !was, date: was || day(), job: { url: j.url, title: j.title, company: j.company } }]);
+  }
+
   const toggles = (j, wide) => { const m = marks[j.url] || {}; return (<>
     <button type="button" className={`tool star${m.saved ? " on" : ""}${wide ? " wide" : ""}`} aria-pressed={!!m.saved} aria-label={wide ? undefined : "Shortlist"} title={m.saved ? "Remove from shortlist" : "Add to shortlist"} onClick={() => mark(j.url, { saved: !m.saved })}>
       <Icon name={m.saved ? "starFill" : "star"} size={14} />{wide && (m.saved ? "Saved" : "Save")}</button>
-    <button type="button" className={`tool tick${m.verified ? " on" : ""}${wide ? " wide" : ""}`} aria-pressed={!!m.verified} aria-label={wide ? undefined : "Verified"} title={m.verified ? `Verified ${m.verified}` : "Mark as verified after checking the link"} onClick={() => mark(j.url, { verified: m.verified ? "" : day() })}>
+    <button type="button" className={`tool tick${m.verified ? " on" : ""}${wide ? " wide" : ""}`} aria-pressed={!!m.verified} aria-label={wide ? undefined : "Verified"} title={m.verified ? `Verified ${m.verified}` : "Verify after checking the link. Adds the company to Company connections."} onClick={() => verify(j)}>
       <Icon name="check" size={14} />{wide && (m.verified ? "Verified" : "Verify")}</button>
   </>); };
   const arrow = (j) => jobLink(j, { className: "go", "aria-label": `View details: ${j.title}` }, <Icon name="chevron" />);
@@ -344,7 +365,7 @@ export default function Home() {
         <RailButton icon={theme === "dark" ? "sun" : "moon"} label={theme === "dark" ? "Light mode" : "Dark mode"} name={theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} />
         <div className="rail-user"><span className="me" title="Luminar Technolab">LT</span><span className="rail-name">Luminar Technolab</span></div>
       </nav>
-      <main className="page">{inSheets ? <MySheets sheets={sheets} say={say} /> : openUrl ? detailPage() : listPage()}</main>
+      <main className="page">{inSheets ? <MySheets sheets={sheets} say={say} verified={all.filter((j) => marks[j.url]?.verified).map((j) => ({ add: true, date: marks[j.url].verified, job: { url: j.url, title: j.title, company: j.company } }))} /> : openUrl ? detailPage() : listPage()}</main>
     </div>
 
     {!inSheets && <div className="help">
@@ -353,7 +374,7 @@ export default function Home() {
           <h3>Card colours</h3>
           <ul>{Object.entries(STATUS).map(([k, [, meaning]]) => <li key={k}><Status id={k} /><small>{meaning}</small></li>)}</ul>
           <h3>Buttons</h3>
-          <ul>{[["star", "Add to the shortlist"], ["check", "Mark as verified after checking the link"], ["chevron", "Open the job details"]].map(([icon, meaning]) => <li key={icon}><Icon name={icon} size={14} /><small>{meaning}</small></li>)}</ul>
+          <ul>{[["star", "Add to the shortlist"], ["check", "Verify after checking the link. The company is added to My Sheets, Company connections"], ["chevron", "Open the job details"]].map(([icon, meaning]) => <li key={icon}><Icon name={icon} size={14} /><small>{meaning}</small></li>)}</ul>
           <h3>Good to know</h3>
           <p>Level and course are guessed from the job title; Flutter is also picked up from some developer job descriptions. NA means not stated or not collected. Counts are job postings, not vacancies. Verify a job before sharing it, and never send students to openings that ask for a fee. Jooble dates show when the listing was last updated.</p>
           <p>Luminar Technolab courses · IT park list collected {nice(snapshot.collected)} · live APIs on demand</p>

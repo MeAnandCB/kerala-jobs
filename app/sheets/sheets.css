@@ -8,6 +8,7 @@
 .sheet-tabs .make{margin-left:auto}.sheet-tabs .make[aria-selected=true]{border-bottom-color:var(--pick)}
 .months{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px}.months .tab i{border:1px solid rgba(0,0,0,.2);border-radius:3px;width:10px;height:10px}
 .months .add{border-style:dashed}.months .searchbox{margin-left:auto;height:32px}
+.sheet-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}
 .xl-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin:14px 0 8px}.xl-title h2{margin:0;font-size:16px}
 
 /* The table itself keeps a white "paper" look in both themes, like a spreadsheet */

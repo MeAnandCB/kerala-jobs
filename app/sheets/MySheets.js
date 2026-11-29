@@ -1,6 +1,6 @@
 // "My Sheets": the placement officer's sheets, kept like in Excel and turned into the monthly report.
 import { useRef, useState } from "react";
-import { COLUMNS, METRICS, cleanSheetChange, followupColumns, linesOf, monthColour, monthName, monthShort, monthTitle, recordOf, shiftMonth } from "../../lib/sheets";
+import { COLUMNS, METRICS, cleanSheetChange, connectionChanges, followupColumns, linesOf, monthColour, monthName, monthShort, monthTitle, recordOf, shiftMonth } from "../../lib/sheets";
 import { warnings } from "../../lib/report";
 import { saveCsv } from "../../lib/csv";
 import Icon from "../Icon";
@@ -21,13 +21,14 @@ const TABS = [
 const SKY = "#7c90cf";
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 
-export default function MySheets({ sheets, say }) {
+export default function MySheets({ sheets, say, verified }) {
   const { rows, change, cloud, unsent, loaded, retry } = sheets;
   const [tab, setTab] = useStored("kph-sheets-tab", "connections");
   const [picked, setPicked] = useState(""); // a month, "all", or "" before one is chosen
   const [added, setAdded] = useStored("kph-sheets-months", []);
   const [search, setSearch] = useState("");
   const file = useRef(null);
+  const [adding, setAdding] = useState(false); // the form for a connection typed by hand
   const [upload, setUpload] = useState(null); // an Excel file waiting to be confirmed
   const today = day().slice(0, 7);
   const months = [...new Set([...rows.map((r) => r.month), ...added, today])].sort();
@@ -52,6 +53,20 @@ export default function MySheets({ sheets, say }) {
   const found = (l) => !search || Object.values(l.cells).join(" ").toLowerCase().includes(search.toLowerCase());
   const monthLines = month === "all" ? linesOf(rows, sheet) : linesOf(rows, sheet, month);
   const lines = monthLines.filter(found);
+
+  // verified jobs whose company is not yet listed in the month they were verified
+  const unlisted = ready ? connectionChanges(rows, verified).changes : [];
+  function addVerified() {
+    change(unlisted); setPicked("all");
+    say(`${unlisted.length} verified ${unlisted.length === 1 ? "company" : "companies"} added`);
+  }
+  function addConnection(e) {
+    e.preventDefault();
+    const { month: into, ...cells } = Object.fromEntries(new FormData(e.target));
+    if (!cells.company.trim()) return;
+    edit("connections", [{ id: newId(), cells }], into);
+    setAdding(false); setSearch(""); setPicked(into); say(`${cells.company} added to ${monthTitle(into)}`);
+  }
 
   function addMonth() {
     const next = shiftMonth(months[months.length - 1], 1);
@@ -198,13 +213,29 @@ export default function MySheets({ sheets, say }) {
     {!ready ? <p className="note" role="status">{cloud.state === "error" ? "Your sheets could not be loaded." : "Loading your sheets…"}</p> : (<>
       {!rows.length && <div className="start"><Icon name="sheet" size={22} /><div><b>Your sheets are empty</b><small>Tap “Upload Excel” to bring in your sheet, or the my-sheets-data.json file with your earlier records. You can also just start typing.</small></div>
         <button type="button" className="btn dark" onClick={() => file.current.click()}>Upload Excel</button></div>}
-      {tab === "connections" && <>{monthBar(true)}{banner(title, month === "all" ? "All months" : monthTitle(month))}{list("connections")}</>}
+      {tab === "connections" && <>{monthBar(true)}
+        <div className="sheet-actions">
+          <button type="button" className="btn dark" onClick={() => setAdding(true)}><Icon name="plus" />Add connection</button>
+          {unlisted.length > 0 && <button type="button" className="btn" onClick={addVerified}><Icon name="checkCircle" />Add verified companies ({unlisted.length})</button>}
+          <small>Verifying a job under Job Openings adds its company to that month.</small>
+        </div>
+        {banner(title, month === "all" ? "All months" : monthTitle(month))}{list("connections")}</>}
       {tab === "placements" && <>{monthBar(true)}{banner(title, month === "all" ? "All months" : monthTitle(month))}{list("placements")}</>}
       {tab === "followups" && <>{monthBar(true)}{banner(title, month === "all" ? "All months" : monthTitle(month))}{side()}</>}
       {tab === "interviews" && <>{banner("Monthly interview summary", "These figures also appear under Targets & performance")}
         {byMonth("MONTH", [["interviews", "Interviews Conducted (company-wise)", 270], ["studentsAttended", "Students Attended", 170], ["offline", "offline", 110], ["online", "online", 110]])}
         {monthBar(true)}{banner("Interview list", month === "all" ? "All months" : monthTitle(month))}{list("interviews")}</>}
       {tab === "performance" && performance()}
+      {adding && <div className="overlay" onClick={(e) => e.target === e.currentTarget && setAdding(false)} onKeyDown={(e) => e.key === "Escape" && setAdding(false)}>
+        <form className="modal fields" onSubmit={addConnection} role="dialog" aria-modal="true" aria-labelledby="connection-title">
+          <h3 id="connection-title" className="full">Add a company connection</h3>
+          <label className="full">COMPANY NAME<input name="company" required autoFocus list="known-companies" autoComplete="off" /></label>
+          <datalist id="known-companies">{[...new Set(rows.map((r) => r.cells.company?.trim()).filter(Boolean))].sort().map((c) => <option key={c} value={c} />)}</datalist>
+          <label className="full">TECHNOLOGY<input name="technology" placeholder="Role or technology" /></label>
+          <label className="full">UPDATES<input name="updates" defaultValue="New connection" /></label>
+          <label className="full">Month<select name="month" defaultValue={picked && picked !== "all" ? picked : today}>{months.map((m) => <option key={m} value={m}>{monthTitle(m)}</option>)}</select></label>
+          <div className="choose full"><button type="button" className="btn" onClick={() => setAdding(false)}>Cancel</button><button className="btn dark">Add connection</button></div>
+        </form></div>}
       {upload && <Upload upload={upload} rows={rows} today={today} onAdd={addUpload} onClose={() => setUpload(null)} />}
       {tab === "report" && <Report rows={rows} month={month} months={months} onMonth={setPicked} disabled={!ready} say={say} onWords={(cells) => change([record("report", month, cells)])} />}
     </>)}
