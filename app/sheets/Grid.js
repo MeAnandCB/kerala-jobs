@@ -70,10 +70,18 @@ export default function Grid({ label, columns, lines, onEdit, onDelete, groups, 
               const name = `${c.label || c.key}, row ${r + 2}`;
               if (c.fixed) return <td key={c.key} className="xl-fixed">{c.key === numbered ? (line.spare ? "" : r + 1) : value}</td>;
               return (
-                <td key={c.key}><div className="xl-cell" data-v={value + " "}>
+                <td key={c.key}><div className={c.options ? "xl-cell has-list" : "xl-cell"} data-v={value + " "}>
                   <textarea rows={1} data-at={`${r}:${i}`} aria-label={name} value={value} placeholder={line.spare && i === columns.findIndex((x) => !x.fixed) ? "Type to add a line" : ""}
                     onChange={(e) => onEdit([{ line: line.spare ? undefined : line, id: line.id, cells: { [c.key]: e.target.value } }])}
                     onKeyDown={(e) => keys(e, r, i)} onPaste={(e) => paste(e, r, i)} />
+                  {c.options && <span className="xl-list"><Icon name="chevron" size={12} />
+                    <select aria-label={`Choose ${name}`} title="Choose from the list" value={c.options.includes(value) ? value : "-"}
+                      onChange={(e) => onEdit([{ line: line.spare ? undefined : line, id: line.id, cells: { [c.key]: e.target.value } }])}>
+                      <option value="-" disabled hidden>Choose</option>
+                      {c.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                      {value && <option value="">Clear this cell</option>}
+                    </select>
+                  </span>}
                 </div></td>);
             })}
             {onDelete && <td className="xl-act">{!line.spare && (removing === line.id
