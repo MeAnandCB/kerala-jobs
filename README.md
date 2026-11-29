@@ -24,4 +24,4 @@ Shortlist, verified marks and manual jobs are stored in your browser. Download t
 On your computer the app has no password unless you set APP_PASSWORD.
 
 ## Host on Vercel
-Double-click `deploy.command`. The hosted site requires APP_PASSWORD. Vercel's free Hobby plan is for non-commercial personal use only.
+Double-click `deploy.command`. The hosted site requires APP_PASSWORD; each browser asks for it once and stays signed in for up to a year, until you change the password. Vercel's free Hobby plan is for non-commercial personal use only.

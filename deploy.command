@@ -23,5 +23,5 @@ if [ -f .env.local ]; then
   fi
 fi
 echo "4/4 Publishing";                    vc deploy --prod || fail "Publishing failed. Copy the messages above."
-echo; echo "Done. Open the Production address shown above. Any user name works with your password."
+echo; echo "Done. Open the Production address shown above. Sign in with your password."
 read -r -p "Press Return to close."
