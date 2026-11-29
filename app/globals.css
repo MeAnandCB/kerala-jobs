@@ -14,7 +14,7 @@ button{cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .stat{display:grid;grid-template-columns:auto 1fr;column-gap:12px;text-align:left;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;backdrop-filter:blur(8px);padding:14px 16px;border-radius:16px}
 .stat span{grid-row:span 2;font-size:24px;align-self:center}.stat b{font-size:26px;line-height:1.1}.stat small{color:rgba(255,255,255,.8)}.stat.on{background:rgba(255,255,255,.28);border-color:#fff}
-.courses{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-top:-36px}
+.courses{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:10px;margin-top:-36px}
 .course{display:flex;flex-direction:column;align-items:flex-start;text-align:left;box-shadow:var(--shadow);border-radius:14px;border-bottom:3px solid var(--c);padding:12px}
 .course span{font-size:20px}.course b{font-size:22px}.course:hover{transform:translateY(-3px)}.course.on{background:var(--c);color:#fff;border-color:var(--c)}.course.on small{color:#fff}
 .layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px;margin:22px 0 40px;align-items:start}

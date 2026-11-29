@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start -H 127.0.0.1"
+    "start": "next start -H 127.0.0.1",
+    "update-jobs": "node scripts/update-parks.mjs"
   },
   "dependencies": { "next": "16.4.6", "react": "19.3.1", "react-dom": "19.3.1" }
 }

@@ -286,7 +286,7 @@ export default function Home() {
                 <td>{Actions({ j })}</td></tr>))}</tbody></table></div>
           )}
           {jobs.length > shown && <button className="more" onClick={() => setShown(shown + 60)}>Show more</button>}
-          <p className="muted">Level and course are guessed from the job title. NA means not stated or not collected. Counts are job postings, not vacancies. Verify a job before sharing it, and never send students to openings that ask for a fee. Jooble dates show when the listing was last updated.</p>
+          <p className="muted">Level and course are guessed from the job title; Flutter is also picked up from some developer job descriptions. NA means not stated or not collected. Counts are job postings, not vacancies. Verify a job before sharing it, and never send students to openings that ask for a fee. Jooble dates show when the listing was last updated.</p>
         </div>
       </div>
     </main>
