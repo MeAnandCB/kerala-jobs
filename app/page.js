@@ -6,6 +6,9 @@ import { postFields } from "../lib/post";
 import PostPicker from "./PostPicker";
 import Icon from "./Icon";
 import { useCloudMarks } from "./useCloudMarks";
+import MySheets from "./sheets/MySheets";
+import { useSheets } from "./sheets/useSheets";
+import { saveCsv } from "../lib/csv";
 import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape, useStored } from "./parts";
 
 const norm = (j) => [j.title, j.company, j.city].join("|").toLowerCase().replace(/[^a-z0-9|]/g, "");
@@ -56,13 +59,18 @@ export default function Home() {
 
   // The open job is kept in the address (#job=…), so Back returns to the list with its filters
   const [openUrl, setOpenUrl] = useState("");
+  const [inSheets, setInSheets] = useState(false); // My Sheets is at #sheets
   const listScroll = useRef(0);
   useEffect(() => {
-    const read = () => { let url = ""; try { if (location.hash.startsWith("#job=")) url = decodeURIComponent(location.hash.slice(5)); } catch {} setOpenUrl(url); };
+    const read = () => { setInSheets(location.hash === "#sheets"); let url = ""; try { if (location.hash.startsWith("#job=")) url = decodeURIComponent(location.hash.slice(5)); } catch {} setOpenUrl(url); };
     read(); addEventListener("popstate", read); addEventListener("hashchange", read);
     return () => { removeEventListener("popstate", read); removeEventListener("hashchange", read); };
   }, []);
-  useLayoutEffect(() => { setPicking(false); setHelping(false); window.scrollTo(0, openUrl ? 0 : listScroll.current); }, [openUrl]);
+  useLayoutEffect(() => { setPicking(false); setHelping(false); window.scrollTo(0, openUrl || inSheets ? 0 : listScroll.current); }, [openUrl, inSheets]);
+  // the sheets are loaded the first time they are opened, and keep saving after the page is left
+  const [wantSheets, setWantSheets] = useState(false);
+  useEffect(() => { if (inSheets) setWantSheets(true); }, [inSheets]);
+  const sheets = useSheets(wantSheets);
   // IT park descriptions are loaded when the job is opened
   const [parks, setParks] = useState({});
   useEffect(() => {
@@ -126,12 +134,8 @@ export default function Home() {
   }
 
   function csv() {
-    const safe = (v) => '"' + String(v).replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""') + '"';
-    const rows = [["Posted", "Title", "Company", "City", "Level", "Courses", "Last date", "Openings", "Verified on", "Source", "Link"],
-      ...jobs.map((j) => [j.posted, j.title, j.company, j.city, level(j.title), j.courses.map((c) => COURSES[c].name).join("; "), j.closing, marks[j.url]?.openings || j.openings, marks[j.url]?.verified || "NA", j.source, j.url])];
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["﻿" + rows.map((r) => r.map(safe).join(",")).join("\r\n")], { type: "text/csv" }));
-    a.download = `openings-${day()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    saveCsv(`openings-${day()}.csv`, [["Posted", "Title", "Company", "City", "Level", "Courses", "Last date", "Openings", "Verified on", "Source", "Link"],
+      ...jobs.map((j) => [j.posted, j.title, j.company, j.city, level(j.title), j.courses.map((c) => COURSES[c].name).join("; "), j.closing, marks[j.url]?.openings || j.openings, marks[j.url]?.verified || "NA", j.source, j.url])]);
   }
 
   async function copyList() {
@@ -166,9 +170,11 @@ export default function Home() {
     ["saved", "Shortlisted", "star", saved.length],
   ];
   const errors = reports.filter((r) => r.state === "error").length;
-  const showList = () => { if (openUrl) { listScroll.current = 0; backToList(); } };
+  const leaveSheets = () => { history.pushState(null, "", location.pathname + location.search); setInSheets(false); };
+  const showList = () => { if (inSheets) { listScroll.current = 0; leaveSheets(); } else if (openUrl) { listScroll.current = 0; backToList(); } };
+  const openSheets = () => { setPanel(""); if (inSheets) return window.scrollTo(0, 0); if (!openUrl) listScroll.current = window.scrollY; history.pushState(null, "", "#sheets"); setOpenUrl(""); setInSheets(true); };
   const goView = (only) => { set("only", only); setPanel(""); showList(); };
-  const goHome = () => { setF(EMPTY); setShown(60); setPanel(""); if (openUrl) showList(); else window.scrollTo(0, 0); };
+  const goHome = () => { setF(EMPTY); setShown(60); setPanel(""); if (openUrl || inSheets) showList(); else window.scrollTo(0, 0); };
 
   const courseTags = (j) => j.courses.map((c) => <span key={c} className="tag"><i style={{ background: COURSES[c]?.color }} />{COURSES[c]?.name}</span>);
   const openings = (j) => (
@@ -329,17 +335,18 @@ export default function Home() {
         </div>
         <RailButton icon="home" label="Home, clear all filters" name="Home" onClick={goHome} />
         <hr />
-        {views.map(([k, name, icon, n]) => <RailButton key={name} icon={icon} label={`${name} (${n})`} name={name} count={n} active={!openUrl && f.only === k} on={!openUrl && f.only === k && k !== ""} badge={k === "closing" || k === "saved" ? n : 0} onClick={() => goView(k)} />)}
+        {views.map(([k, name, icon, n]) => <RailButton key={name} icon={icon} label={`${name} (${n})`} name={name} count={n} active={!openUrl && !inSheets && f.only === k} on={!openUrl && !inSheets && f.only === k && k !== ""} badge={k === "closing" || k === "saved" ? n : 0} onClick={() => goView(k)} />)}
         <RailButton icon="chart" label="Insights: cities and sources" name="Insights" active={panel === "insights"} onClick={() => setPanel("insights")} />
+        <RailButton icon="sheet" label="My Sheets: placements and monthly report" name="My Sheets" active={inSheets} on={inSheets} onClick={openSheets} />
         <div className="space"><span className="brand" aria-hidden="true">placement hub</span></div>
         <RailButton icon="gear" label={errors ? `Job APIs, ${errors} with problems` : "Job APIs"} name="Job APIs" count={errors || undefined} active={panel === "apis"} badge={errors} onClick={() => setPanel("apis")} />
         <RailButton icon={theme === "dark" ? "sun" : "moon"} label={theme === "dark" ? "Light mode" : "Dark mode"} name={theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} />
         <div className="rail-user"><span className="me" title="Luminar Technolab">LT</span><span className="rail-name">Luminar Technolab</span></div>
       </nav>
-      <main className="page">{openUrl ? detailPage() : listPage()}</main>
+      <main className="page">{inSheets ? <MySheets sheets={sheets} say={say} /> : openUrl ? detailPage() : listPage()}</main>
     </div>
 
-    <div className="help">
+    {!inSheets && <div className="help">
       {helping && (
         <div className="help-card" role="dialog" aria-label="Help">
           <h3>Card colours</h3>
@@ -351,7 +358,7 @@ export default function Home() {
           <p>Luminar Technolab courses · IT park list collected {nice(snapshot.collected)} · live APIs on demand</p>
         </div>)}
       <button className="help-btn" aria-expanded={helping} onClick={() => setHelping(!helping)}><Icon name={helping ? "close" : "help"} />Help</button>
-    </div>
+    </div>}
 
     {panel && (
       <Drawer title={panel === "apis" ? "Job APIs" : "Insights"} onClose={() => setPanel("")}>

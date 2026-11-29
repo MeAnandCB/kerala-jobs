@@ -5,3 +5,5 @@ node_modules
 # Firebase key files: never commit or upload them
 *firebase-adminsdk*.json
 serviceAccount*.json
+# students' records: never commit or upload them
+my-sheets*.json

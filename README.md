@@ -34,5 +34,10 @@ Without this, the marks stay in one browser. With it, every device that opens th
 
 Saved in the `marks` collection, one record per job: shortlisted, verified date, number of openings, and the job's title, company, city, source, dates, courses and link. The job description is not saved. Marks already in a browser are uploaded the first time it connects. Other devices show changes when the page is reloaded. Removing a mark keeps the record, with shortlisted and verified switched off.
 
+## My Sheets
+Menu → My Sheets, under Insights. Five sheets that work like a spreadsheet (type in a cell, move with Enter and the arrow keys, paste rows copied from Excel or Google Sheets): company connections and vacancies, interviews, monthly company updates, individual placements, and targets and performance. "Monthly report (PPT)" turns one month into a designed PowerPoint file.
+
+With Firebase set up, the sheets are saved in the `sheets` collection, one record per line; without it they stay in the browser. Existing records are brought in with "Import data file". Import only adds lines that are not there yet, so it does not overwrite your edits (it does bring back imported lines you deleted). The sheets contain students' names and phone numbers: never commit data or backup files. Set APP_PASSWORD before putting this online.
+
 ## Host on Vercel
 Double-click `deploy.command`. The hosted site requires APP_PASSWORD; each browser asks for it once and stays signed in for up to a year, until you change the password. Vercel's free Hobby plan is for non-commercial personal use only.
