@@ -4,9 +4,9 @@ import snapshot from "../data/snapshot.json";
 import { COURSES, level } from "../lib/courses";
 import { postFields } from "../lib/post";
 import PostPicker from "./PostPicker";
+import Icon from "./Icon";
+import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape } from "./parts";
 
-const day = (offset = 0) => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
-const nice = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const norm = (j) => [j.title, j.company, j.city].join("|").toLowerCase().replace(/[^a-z0-9|]/g, "");
 const fullDate = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const jobHash = (url) => "#job=" + encodeURIComponent(url);
@@ -27,7 +27,16 @@ function useStored(key, initial) {
   return [value, setValue];
 }
 
-const EMPTY = { q: "", course: "", city: "", source: "", level: "", days: 30, only: "" };
+const EMPTY = { q: "", course: "", city: "", source: "", level: "", days: 30, only: "", sort: "posted" };
+
+const byPosted = (a, b) => (b.posted === "NA" ? "" : b.posted).localeCompare(a.posted === "NA" ? "" : a.posted);
+const lastDate = (j) => j.closing === "NA" ? "9999" : j.closing; // no last date sorts to the end
+const SORTS = {
+  posted: ["Newest posted", byPosted],
+  closing: ["Last date, soonest", (a, b) => lastDate(a).localeCompare(lastDate(b)) || byPosted(a, b)],
+  company: ["Company A–Z", (a, b) => a.company.localeCompare(b.company) || byPosted(a, b)],
+};
+const ALL_COURSES = { name: "All courses", color: "var(--ink)" };
 
 export default function Home() {
   const [f, setF] = useState(EMPTY);
@@ -36,6 +45,7 @@ export default function Home() {
   const [marks, setMarks] = useStored("kph-marks", {});
   const [view, setView] = useStored("kph-view", "cards");
   const [theme, setTheme] = useStored("kph-theme", "light");
+  const [wide, setWide] = useStored("kph-menu-wide", false); // the side menu with names showing
   const [providers, setProviders] = useState([]);
   const [reports, setReports] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -43,9 +53,13 @@ export default function Home() {
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
   const [shown, setShown] = useState(60);
+  const [panel, setPanel] = useState(""); // the side drawer: "", "insights" or "apis"
+  const [helping, setHelping] = useState(false);
   const [mounted, setMounted] = useState(false);
   const set = (k, v) => { setF((s) => ({ ...s, [k]: v })); setShown(60); };
+  const isSet = (k) => f[k] !== EMPTY[k]; // changed from its starting value, so it is shown in the selected colour
   const say = (m) => { setToast(m); setTimeout(() => setToast(""), 3500); };
+  useEscape(() => setHelping(false));
 
   useEffect(() => { setMounted(true); fetch("/api/jobs").then((r) => r.json()).then((d) => setProviders(d.providers)).catch(() => say("Could not read API status")); }, []);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
@@ -58,7 +72,7 @@ export default function Home() {
     read(); addEventListener("popstate", read); addEventListener("hashchange", read);
     return () => { removeEventListener("popstate", read); removeEventListener("hashchange", read); };
   }, []);
-  useLayoutEffect(() => { setPicking(false); window.scrollTo(0, openUrl ? 0 : listScroll.current); }, [openUrl]);
+  useLayoutEffect(() => { setPicking(false); setHelping(false); window.scrollTo(0, openUrl ? 0 : listScroll.current); }, [openUrl]);
   // IT park descriptions are loaded when the job is opened
   const [parks, setParks] = useState({});
   useEffect(() => {
@@ -74,8 +88,8 @@ export default function Home() {
     history.replaceState(null, "", location.pathname + location.search); setOpenUrl("");
   }
   // A tap anywhere on a card or row opens its details; the controls inside keep their own job
-  const tap = (url) => (e) => { if (!e.target.closest("a, button, input, select, .actions") && !String(window.getSelection())) openJob(url); };
-  const jobLink = (j) => <a href={jobHash(j.url)} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); openJob(j.url); }}>{j.title}</a>;
+  const tap = (url) => (e) => { if (!e.target.closest("a, button, input, select, label") && !String(window.getSelection())) openJob(url); };
+  const jobLink = (j, props = {}, children = j.title) => <a {...props} href={jobHash(j.url)} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); openJob(j.url); }}>{children}</a>;
 
   // earlier entries win; the same title, company and city from two sources shows once
   const all = useMemo(() => {
@@ -95,11 +109,11 @@ export default function Home() {
       && (!f.city || j.city === f.city) && (!f.source || j.source === f.source)
       && (!f.level || level(j.title) === f.level)
       && (f.only !== "verified" || m.verified) && (f.only !== "saved" || m.saved)
-      && (f.only !== "closing" || (j.closing !== "NA" && j.closing <= day(3)))
-      && (f.only !== "new" || j.posted >= day(-2))
+      && (f.only !== "closing" || soon(j))
+      && (f.only !== "new" || isNew(j))
       && (j.title + " " + j.company).toLowerCase().includes(f.q.toLowerCase());
   };
-  const jobs = all.filter((j) => match(j)).sort((a, b) => (b.posted === "NA" ? "" : b.posted).localeCompare(a.posted === "NA" ? "" : a.posted));
+  const jobs = all.filter((j) => match(j)).sort((SORTS[f.sort] || SORTS.posted)[1]);
   const pool = all.filter((j) => match(j, "course"));
   const open = all.filter((j) => j.closing === "NA" || j.closing >= day());
   const saved = all.filter((j) => marks[j.url]?.saved && (j.closing === "NA" || j.closing >= day()));
@@ -116,7 +130,8 @@ export default function Home() {
       setReports(d.reports);
       const urls = new Set(d.jobs.map((j) => j.url));
       setLive((old) => fit([...d.jobs, ...old.filter((j) => !urls.has(j.url) && j.fetched >= day(-30))]));
-      say(`${d.jobs.length} live openings received`);
+      const failed = d.reports.filter((x) => x.state === "error").length; // details are in the Job APIs drawer
+      say(`${d.jobs.length} live openings received${failed ? `. Problems with ${failed}, see Job APIs.` : ""}`);
     } catch { say("Refresh failed. Check that the app is still running."); }
     setBusy(false);
   }
@@ -153,153 +168,212 @@ export default function Home() {
 
   if (!mounted) return <div className="loading">Loading openings…</div>;
 
-  const stats = [
-    ["", "Open postings", open.length, "💼"],
-    ["new", "New in 3 days", open.filter((j) => j.posted >= day(-2)).length, "✨"],
-    ["closing", "Closing in 3 days", open.filter((j) => j.closing !== "NA" && j.closing <= day(3)).length, "⏳"],
-    ["verified", "Verified", open.filter((j) => marks[j.url]?.verified).length, "✅"],
-    ["saved", "Shortlisted", saved.length, "⭐"],
+  // The quick views, shown both on the side rail and in the Status filter
+  const views = [
+    ["", "All open", "briefcase", open.length],
+    ["new", "New in 3 days", "sparkle", open.filter(isNew).length],
+    ["closing", "Closing in 3 days", "hourglass", open.filter(soon).length],
+    ["verified", "Verified", "checkCircle", open.filter((j) => marks[j.url]?.verified).length],
+    ["saved", "Shortlisted", "star", saved.length],
   ];
-  const Bars = ({ title, rows, field }) => (
-    <section className="panel"><h3>{title}</h3>
+  const errors = reports.filter((r) => r.state === "error").length;
+  const showList = () => { if (openUrl) { listScroll.current = 0; backToList(); } };
+  const goView = (only) => { set("only", only); setPanel(""); showList(); };
+  const goHome = () => { setF(EMPTY); setShown(60); setPanel(""); if (openUrl) showList(); else window.scrollTo(0, 0); };
+
+  const courseTags = (j) => j.courses.map((c) => <span key={c} className="tag"><i style={{ background: COURSES[c]?.color }} />{COURSES[c]?.name}</span>);
+  const openings = (j) => (
+    <label className="tag openings">Openings
+      <input aria-label="Number of openings" inputMode="numeric" placeholder="NA" value={marks[j.url]?.openings ?? (j.openings === "NA" ? "" : j.openings)} onChange={(e) => mark(j.url, { openings: e.target.value.replace(/\D/g, "") })} />
+    </label>);
+  const toggles = (j, wide) => { const m = marks[j.url] || {}; return (<>
+    <button type="button" className={`tool star${m.saved ? " on" : ""}${wide ? " wide" : ""}`} aria-pressed={!!m.saved} aria-label={wide ? undefined : "Shortlist"} title={m.saved ? "Remove from shortlist" : "Add to shortlist"} onClick={() => mark(j.url, { saved: !m.saved })}>
+      <Icon name={m.saved ? "starFill" : "star"} size={14} />{wide && (m.saved ? "Saved" : "Save")}</button>
+    <button type="button" className={`tool tick${m.verified ? " on" : ""}${wide ? " wide" : ""}`} aria-pressed={!!m.verified} aria-label={wide ? undefined : "Verified"} title={m.verified ? `Verified ${m.verified}` : "Mark as verified after checking the link"} onClick={() => mark(j.url, { verified: m.verified ? "" : day() })}>
+      <Icon name="check" size={14} />{wide && (m.verified ? "Verified" : "Verify")}</button>
+  </>); };
+  const arrow = (j) => jobLink(j, { className: "go", "aria-label": `View details: ${j.title}` }, <Icon name="chevron" />);
+
+  const card = (j) => { const state = statusOf(j, marks[j.url] || {}); return (
+    <article key={j.url} className={`card ${state}`} onClick={tap(j.url)}>
+      <div className="card-head">
+        <span className="origin">{j.source}</span><span className="rule" /><Status id={state} />
+        <span className="tools">{toggles(j)}</span>
+      </div>
+      <h2>{jobLink(j, { title: j.title })}</h2>
+      <div className="tags">{courseTags(j)}<span className="tag">{level(j.title)}</span>{openings(j)}</div>
+      <Timeline job={j} />
+      <div className="card-foot">
+        <Avatar name={j.company} />
+        <div className="who"><b title={j.company}>{j.company}</b><small>{j.city}</small></div>
+        {arrow(j)}
+      </div>
+    </article>); };
+
+  const table = () => (
+    <div className="tablewrap"><table>
+      <thead><tr>{["Status", "Job", "City", "Level", "Posted", "Last date", "Source", "Actions"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{jobs.slice(0, shown).map((j) => { const state = statusOf(j, marks[j.url] || {}); return (
+        <tr key={j.url} className={`row ${state}`} onClick={tap(j.url)}>
+          <td><Status id={state} /></td>
+          <td className="job">{jobLink(j)}<small>{j.company}</small></td>
+          <td>{j.city}</td><td>{level(j.title)}</td><td className="date">{nice(j.posted)}</td>
+          <td className={soon(j) ? "date urgent" : "date"}>{nice(j.closing)}</td><td>{j.source}</td>
+          <td><div className="row-actions">{toggles(j)}{openings(j)}{arrow(j)}</div></td>
+        </tr>); })}</tbody>
+    </table></div>);
+
+  const listPage = () => (<>
+    <header className="topbar">
+      <div className="heading"><h1>Job Openings</h1><small>Kerala Placement Hub</small></div>
+      <span className="rule" />
+      <button className="btn dark" onClick={() => setAdding(true)}><Icon name="plus" />Add opening</button>
+      <button className="btn" onClick={csv}><Icon name="download" />Export CSV</button>
+      <button className="btn" disabled={!saved.length} onClick={copyList}><Icon name="copy" />Copy shortlist ({saved.length})</button>
+      <div className="seg" role="group" aria-label="View">
+        {[["cards", "Card view"], ["table", "Table view"]].map(([v, name]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{name}</button>)}
+      </div>
+      <div className="topbar-end">
+        <p className="total"><b>{jobs.length}</b><span>postings · {new Set(jobs.map((j) => j.company)).size} companies</span></p>
+        <button className="btn accent" onClick={refresh} disabled={busy}>{busy ? <span className="spin" /> : <Icon name="refresh" />}{busy ? "Fetching…" : `Fetch live jobs${f.course ? ": " + COURSES[f.course].name : ""}`}</button>
+      </div>
+    </header>
+
+    <div className="filters">
+      <label className={`searchbox${isSet("q") ? " on" : ""}`}><Icon name="search" size={14} /><input aria-label="Search job title or company" placeholder="Search job title or company" value={f.q} onChange={(e) => set("q", e.target.value)} /></label>
+      <Chip icon="calendar" label="Date range" value={f.days} on={isSet("days")} onChange={(v) => set("days", +v)} options={[[3, "Last 3 days"], [7, "Last 7 days"], [30, "Last 30 days"], [0, "Any date"]]} />
+      <Chip icon="target" label="Status" value={f.only} on={isSet("only")} onChange={(v) => set("only", v)} options={views.map(([k, name, , n]) => [k, `${name} (${n})`])} />
+      <Chip icon="globe" label="Source" value={f.source} on={isSet("source")} onChange={(v) => set("source", v)} options={[["", "All"], ...uniq("source").map((v) => [v, v])]} />
+      <Chip icon="pin" label="City" value={f.city} on={isSet("city")} onChange={(v) => set("city", v)} options={[["", "All"], ...uniq("city").map((v) => [v, v])]} />
+      <Chip icon="layers" label="Level" value={f.level} on={isSet("level")} onChange={(v) => set("level", v)} options={[["", "All"], ...["Intern / Trainee", "Junior", "Experienced", "Not stated"].map((v) => [v, v])]} />
+      {Object.keys(EMPTY).some(isSet) && <button className="reset" onClick={() => setF(EMPTY)}>Reset</button>}
+      <Chip className="sort" icon="sort" label="Sort by" value={f.sort} on={isSet("sort")} onChange={(v) => set("sort", v)} options={Object.entries(SORTS).map(([k, [name]]) => [k, name])} />
+    </div>
+
+    <div className="tabs" role="group" aria-label="Course">
+      {[["", ALL_COURSES], ...Object.entries(COURSES)].map(([k, c]) => (
+        <button key={k} className={`tab${k && f.course === k ? " on" : ""}`} style={{ "--c": c.color }} aria-pressed={f.course === k} onClick={() => set("course", k)}>
+          <i />{c.name}<b>{pool.filter((j) => !k || j.courses.includes(k)).length}</b></button>))}
+    </div>
+
+    {!jobs.length && <div className="empty"><Icon name="search" size={28} /><p>No openings match these filters.</p><button className="btn dark" onClick={() => setF(EMPTY)}>Clear filters</button></div>}
+    {view === "cards" ? <div className="grid">{jobs.slice(0, shown).map(card)}</div> : jobs.length > 0 && table()}
+    {jobs.length > shown && <button className="btn more" onClick={() => setShown(shown + 60)}>Show more</button>}
+    <p className="note">Verify a job before sharing it, and never send students to openings that ask for a fee. NA means not stated or not collected. IT park list collected {nice(snapshot.collected)}.</p>
+  </>);
+
+  const job = openUrl ? all.find((x) => x.url === openUrl) || [...manual, ...snapshot.jobs, ...live].find((x) => x.url === openUrl) : null;
+  const park = parks[openUrl] || {};
+  const text = job?.description || park.text;
+
+  const detailPage = () => {
+    const m = (job && marks[job.url]) || {}, state = job && statusOf(job, m);
+    return (<>
+      <header className="topbar">
+        <button className="btn" onClick={backToList}><Icon name="back" />Back to jobs</button>
+        <span className="rule" />
+        <div className="heading"><h1>Job details</h1><small>Kerala Placement Hub</small></div>
+      </header>
+      {!job ? <div className="empty"><p>This job is no longer in your list.</p><button className="btn dark" onClick={backToList}>Back to jobs</button></div> : (
+        <div className="detail">
+          <article className={`card ${state}`}>
+            <div className="card-head"><span className="origin">{job.source}</span><span className="rule" /><Status id={state} /></div>
+            <h2>{job.title}</h2>
+            <div className="card-foot"><Avatar name={job.company} /><div className="who"><b>{job.company}</b><small>{job.city}</small></div></div>
+            <div className="tags">{courseTags(job)}<span className="tag">{level(job.title)}</span></div>
+            <Timeline job={job} format={fullDate} />
+          </article>
+          <aside className="side">
+            <a className="btn accent big" href={job.url} target="_blank" rel="noopener noreferrer">Visit job site<Icon name="external" /></a>
+            <small className="center">Opens {host(job.url)} in a new tab</small>
+            <button className="btn dark big" disabled={park.loading} onClick={() => setPicking(true)}><Icon name="copy" />{park.loading ? "Loading job details…" : "Copy job post"}</button>
+            <div className="pair">{toggles(job, true)}</div>
+            {openings(job)}
+            <dl className="facts">
+              {[["Location", job.city], ["Posted", fullDate(job.posted)], ["Last date", fullDate(job.closing)], ["Openings", m.openings || job.openings], ["Source", job.source], ["Verified on", m.verified ? fullDate(m.verified) : "Not verified"]]
+                .map(([name, v]) => <div key={name}><dt>{name}</dt><dd className={name === "Last date" && soon(job) ? "urgent" : ""}>{v}</dd></div>)}
+            </dl>
+          </aside>
+          <section className="about"><h3>Job description</h3>
+            {text ? <p className="desc">{text}</p>
+              : park.loading ? <p className="muted" role="status">Loading the full description from {job.source}…</p>
+              : park.gone ? <p className="urgent" role="alert">{job.source} no longer has this job page, so it may be closed. Check before sharing it with students.</p>
+              : park.failed ? <p className="muted">Could not load the description from {job.source}. Tap “Visit job site” to read it.</p>
+              : <p className="muted">No description has been collected for this job. Tap “Visit job site” to read it.</p>}
+          </section>
+        </div>)}
+    </>);
+  };
+
+  const bars = (title, rows, field) => (
+    <section><h3>{title}</h3>
       {rows.slice(0, 7).map(([name, n]) => (
-        <button key={name} className="bar" onClick={() => set(field, f[field] === name ? "" : name)}>
+        <button key={name} className="bar" aria-pressed={f[field] === name} onClick={() => { set(field, f[field] === name ? "" : name); showList(); }}>
           <span>{name}</span><i><em style={{ width: `${(n / rows[0][1]) * 100}%` }} /></i><b>{n}</b>
         </button>))}
       {!rows.length && <p className="muted">No data</p>}
     </section>);
-  const Actions = ({ j }) => { const m = marks[j.url] || {}; return (
-    <div className="actions">
-      <button className={m.saved ? "on" : ""} aria-pressed={!!m.saved} onClick={() => mark(j.url, { saved: !m.saved })}>{m.saved ? "★ Saved" : "☆ Save"}</button>
-      <button className={m.verified ? "ok" : ""} aria-pressed={!!m.verified} title={m.verified ? `Verified ${m.verified}` : "Mark after checking the link"} onClick={() => mark(j.url, { verified: m.verified ? "" : day() })}>{m.verified ? "✓ Verified" : "Verify"}</button>
-      <input aria-label="Number of openings" placeholder="Openings: NA" value={m.openings ?? (j.openings === "NA" ? "" : j.openings)} onChange={(e) => mark(j.url, { openings: e.target.value.replace(/\D/g, "") })} />
-    </div>); };
-  const soon = (j) => j.closing !== "NA" && j.closing <= day(3);
-  const themeButton = <button className="ghost" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? "☀ Light" : "☾ Dark"}</button>;
-  const tags = (j) => <div className="tags"><span>📍 {j.city}</span><span>{level(j.title)}</span>{j.courses.map((c) => <span key={c} className="tag" style={{ "--c": COURSES[c]?.color }}>{COURSES[c]?.name}</span>)}</div>;
 
-  if (openUrl) {
-    const j = all.find((x) => x.url === openUrl) || [...manual, ...snapshot.jobs, ...live].find((x) => x.url === openUrl);
-    const m = (j && marks[j.url]) || {};
-    const park = parks[openUrl] || {};
-    const text = j?.description || park.text;
-    return (<>
-      <header className="hero slim">
-        <div className="wrap narrow"><nav><button className="ghost" onClick={backToList}>← Back to jobs</button>{themeButton}</nav></div>
-      </header>
-      <main className="wrap narrow">
-        {!j ? <div className="panel detail empty"><p>This job is no longer in your list.</p><button onClick={backToList}>Back to jobs</button></div> : (
-          <article className="panel detail" style={{ "--c": COURSES[j.courses[0]]?.color }}>
-            <header><div className="avatar">{j.company.slice(0, 1).toUpperCase()}</div><div><h1>{j.title}</h1><small>{j.company}</small></div></header>
-            {tags(j)}
-            <dl className="facts">
-              {[["Location", j.city], ["Posted", fullDate(j.posted)], ["Last date", fullDate(j.closing)], ["Openings", m.openings || j.openings], ["Source", j.source], ["Verified on", m.verified ? fullDate(m.verified) : "Not verified"]]
-                .map(([name, v]) => <div key={name}><dt>{name}</dt><dd className={name === "Last date" && soon(j) ? "soon" : ""}>{v}</dd></div>)}
-            </dl>
-            <div>
-              <a className="visit" href={j.url} target="_blank" rel="noopener noreferrer">Visit job site ↗</a>
-              <small className="center">Opens {host(j.url)} in a new tab</small>
-            </div>
-            <button className="copy" disabled={park.loading} onClick={() => setPicking(true)}>{park.loading ? "Loading job details…" : "⧉ Copy job post"}</button>
-            {Actions({ j })}
-            <section><h2>Job description</h2>
-              {text ? <p className="desc">{text}</p>
-                : park.loading ? <p className="muted" role="status">Loading the full description from {j.source}…</p>
-                : park.gone ? <p className="soon" role="alert">{j.source} no longer has this job page, so it may be closed. Check before sharing it with students.</p>
-                : park.failed ? <p className="muted">Could not load the description from {j.source}. Tap “Visit job site” to read it.</p>
-                : <p className="muted">No description has been collected for this job. Tap “Visit job site” to read it.</p>}
-            </section>
-          </article>)}
-      </main>
-      {j && picking && <PostPicker fields={postFields(j, text)} onCopy={copyPost} onClose={() => setPicking(false)} />}
-      {toast && <div className="toast" role="status">{toast}</div>}
-    </>);
-  }
+  const apis = () => (<>
+    {providers.map((p) => { const r = reports.find((x) => x.id === p.id); const state = r?.state || (p.ready ? "ready" : "off"); return (
+      <div key={p.id} className="api"><i className={state} />
+        <div><a href={p.site} target="_blank" rel="noopener">{p.id === "adzuna" ? "Jobs by Adzuna" : p.name}</a>
+          <small>{p.area} · {r ? `${r.state === "ok" ? r.count + " found · " : ""}${r.note}` : p.ready ? "Ready" : "Add " + p.missing.join(", ")}</small></div></div>); })}
+    <p className="muted">Add keys in .env.local and restart.</p>
+  </>);
 
   return (<>
-    <header className="hero">
-      <div className="wrap">
-        <nav><strong>◆ Kerala Placement Hub</strong>
-          {themeButton}</nav>
-        <h1>Find the right opening for every student</h1>
-        <p>Luminar Technolab courses · IT park list collected {nice(snapshot.collected)} · live APIs on demand</p>
-        <div className="search">
-          <input placeholder="Search job title or company" value={f.q} onChange={(e) => set("q", e.target.value)} />
-          <button onClick={refresh} disabled={busy}>{busy ? <span className="spin" /> : "⟳"} {busy ? "Fetching…" : `Fetch live jobs${f.course ? ": " + COURSES[f.course].name : ""}`}</button>
+    <div className={wide ? "shell wide" : "shell"}>
+      <nav className="rail" aria-label="Main">
+        <div className="rail-head">
+          <span className="rail-title" aria-hidden="true">placement hub</span>
+          <RailButton icon="sidebar" label={wide ? "Collapse menu" : "Expand menu"} expanded={wide} onClick={() => setWide(!wide)} />
         </div>
-        <div className="stats">{stats.map(([k, label, n, icon]) => (
-          <button key={label} className={f.only === k ? "stat on" : "stat"} onClick={() => set("only", k)}><span>{icon}</span><b>{n}</b><small>{label}</small></button>))}</div>
-      </div>
-    </header>
+        <RailButton icon="home" label="Home, clear all filters" name="Home" onClick={goHome} />
+        <hr />
+        {views.map(([k, name, icon, n]) => <RailButton key={name} icon={icon} label={`${name} (${n})`} name={name} count={n} active={!openUrl && f.only === k} on={!openUrl && f.only === k && k !== ""} badge={k === "closing" || k === "saved" ? n : 0} onClick={() => goView(k)} />)}
+        <RailButton icon="chart" label="Insights: cities and sources" name="Insights" active={panel === "insights"} onClick={() => setPanel("insights")} />
+        <div className="space"><span className="brand" aria-hidden="true">placement hub</span></div>
+        <RailButton icon="gear" label={errors ? `Job APIs, ${errors} with problems` : "Job APIs"} name="Job APIs" count={errors || undefined} active={panel === "apis"} badge={errors} onClick={() => setPanel("apis")} />
+        <RailButton icon={theme === "dark" ? "sun" : "moon"} label={theme === "dark" ? "Light mode" : "Dark mode"} name={theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} />
+        <div className="rail-user"><span className="me" title="Luminar Technolab">LT</span><span className="rail-name">Luminar Technolab</span></div>
+      </nav>
+      <main className="page">{openUrl ? detailPage() : listPage()}</main>
+    </div>
 
-    <main className="wrap">
-      <div className="courses">
-        {[["", { name: "All courses", icon: "🎓", color: "#4c6ef5" }], ...Object.entries(COURSES)].map(([k, c]) => (
-          <button key={k} style={{ "--c": c.color }} className={f.course === k ? "course on" : "course"} onClick={() => set("course", k)}>
-            <span>{c.icon}</span><b>{pool.filter((j) => !k || j.courses.includes(k)).length}</b><small>{c.name}</small></button>))}
-      </div>
+    <div className="help">
+      {helping && (
+        <div className="help-card" role="dialog" aria-label="Help">
+          <h3>Card colours</h3>
+          <ul>{Object.entries(STATUS).map(([k, [, meaning]]) => <li key={k}><Status id={k} /><small>{meaning}</small></li>)}</ul>
+          <h3>Buttons</h3>
+          <ul>{[["star", "Add to the shortlist"], ["check", "Mark as verified after checking the link"], ["chevron", "Open the job details"]].map(([icon, meaning]) => <li key={icon}><Icon name={icon} size={14} /><small>{meaning}</small></li>)}</ul>
+          <h3>Good to know</h3>
+          <p>Level and course are guessed from the job title; Flutter is also picked up from some developer job descriptions. NA means not stated or not collected. Counts are job postings, not vacancies. Verify a job before sharing it, and never send students to openings that ask for a fee. Jooble dates show when the listing was last updated.</p>
+          <p>Luminar Technolab courses · IT park list collected {nice(snapshot.collected)} · live APIs on demand</p>
+        </div>)}
+      <button className="help-btn" aria-expanded={helping} onClick={() => setHelping(!helping)}><Icon name={helping ? "close" : "help"} />Help</button>
+    </div>
 
-      <div className="layout">
-        <aside>
-          {Bars({ title: "By city", field: "city", rows: tally((j) => j.city) })}
-          {Bars({ title: "Top sources", field: "source", rows: tally((j) => j.source) })}
-          <section className="panel"><h3>Job APIs</h3>
-            {providers.map((p) => { const r = reports.find((x) => x.id === p.id); const state = r?.state || (p.ready ? "ready" : "off"); return (
-              <div key={p.id} className="api"><i className={state} />
-                <div><a href={p.site} target="_blank" rel="noopener">{p.id === "adzuna" ? "Jobs by Adzuna" : p.name}</a>
-                  <small>{p.area} · {r ? `${r.state === "ok" ? r.count + " found · " : ""}${r.note}` : p.ready ? "Ready" : "Add " + p.missing.join(", ")}</small></div></div>); })}
-            <p className="muted">Add keys in .env.local and restart.</p>
-          </section>
-        </aside>
-
-        <div>
-          <div className="toolbar">
-            <select aria-label="City" value={f.city} onChange={(e) => set("city", e.target.value)}><option value="">All cities</option>{uniq("city").map((v) => <option key={v}>{v}</option>)}</select>
-            <select aria-label="Level" value={f.level} onChange={(e) => set("level", e.target.value)}><option value="">All levels</option>{["Intern / Trainee", "Junior", "Experienced", "Not stated"].map((v) => <option key={v}>{v}</option>)}</select>
-            <select aria-label="Source" value={f.source} onChange={(e) => set("source", e.target.value)}><option value="">All sources</option>{uniq("source").map((v) => <option key={v}>{v}</option>)}</select>
-            <select aria-label="Posted" value={f.days} onChange={(e) => set("days", +e.target.value)}><option value={3}>Last 3 days</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={0}>Any date</option></select>
-            <button onClick={() => setF(EMPTY)}>Reset</button>
-          </div>
-          <div className="toolbar">
-            <strong>{jobs.length} postings · {new Set(jobs.map((j) => j.company)).size} companies</strong><span className="grow" />
-            <div className="seg">{["cards", "table"].map((v) => <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}>{v === "cards" ? "▦ Cards" : "☰ Table"}</button>)}</div>
-            <button onClick={() => setAdding(true)}>＋ Add</button>
-            <button onClick={csv}>↓ CSV</button>
-            <button className="primary" disabled={!saved.length} onClick={copyList}>⧉ Copy shortlist ({saved.length})</button>
-          </div>
-
-          {!jobs.length && <div className="panel empty"><span>🔍</span><p>No openings match these filters.</p><button onClick={() => setF(EMPTY)}>Clear filters</button></div>}
-
-          {view === "cards" ? (
-            <div className="grid">{jobs.slice(0, shown).map((j) => (
-              <article key={j.url} className="card" style={{ "--c": COURSES[j.courses[0]]?.color }} onClick={tap(j.url)}>
-                <header><div className="avatar">{j.company.slice(0, 1).toUpperCase()}</div>
-                  <div>{jobLink(j)}<small>{j.company}</small></div></header>
-                {tags(j)}
-                <div className="meta"><span>Posted {nice(j.posted)}</span><span className={soon(j) ? "soon" : ""}>Last date {nice(j.closing)}</span><span>{j.source}</span></div>
-                {Actions({ j })}
-              </article>))}</div>
-          ) : jobs.length > 0 && (
-            <div className="panel scroll"><table>
-              <thead><tr>{["Posted", "Job", "City", "Level", "Last date", "Source", "Actions"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-              <tbody>{jobs.slice(0, shown).map((j) => (<tr key={j.url} className="row" onClick={tap(j.url)}><td>{nice(j.posted)}</td><td>{jobLink(j)}<small>{j.company}</small></td><td>{j.city}</td><td>{level(j.title)}</td><td className={soon(j) ? "soon" : ""}>{nice(j.closing)}</td><td>{j.source}</td>
-                <td>{Actions({ j })}</td></tr>))}</tbody></table></div>
-          )}
-          {jobs.length > shown && <button className="more" onClick={() => setShown(shown + 60)}>Show more</button>}
-          <p className="muted">Level and course are guessed from the job title; Flutter is also picked up from some developer job descriptions. NA means not stated or not collected. Counts are job postings, not vacancies. Verify a job before sharing it, and never send students to openings that ask for a fee. Jooble dates show when the listing was last updated.</p>
-        </div>
-      </div>
-    </main>
+    {panel && (
+      <Drawer title={panel === "apis" ? "Job APIs" : "Insights"} onClose={() => setPanel("")}>
+        {panel === "apis" ? apis() : <>{bars("By city", tally((j) => j.city), "city")}{bars("Top sources", tally((j) => j.source), "source")}<p className="muted">Counts follow your current filters. Tap a bar to filter, and tap it again to clear.</p></>}
+      </Drawer>)}
 
     {adding && (<div className="overlay" onClick={(e) => e.target === e.currentTarget && setAdding(false)}>
-      <form className="modal" onSubmit={add}><h3>Add an opening</h3>
-        <input name="title" placeholder="Job title" required /><input name="company" placeholder="Company" required />
-        <input name="city" placeholder="City" required /><select name="course" aria-label="Course">{Object.entries(COURSES).map(([k, c]) => <option key={k} value={k}>{c.name}</option>)}</select>
-        <input name="url" type="url" placeholder="Apply link (https://…)" required />
-        <label>Posted date<input name="posted" type="date" required defaultValue={day()} /></label><label>Last date<input name="closing" type="date" /></label>
-        <input name="openings" type="number" min="1" placeholder="Number of openings (optional)" />
-        <div className="toolbar"><button type="button" onClick={() => setAdding(false)}>Cancel</button><button className="primary">Add opening</button></div>
+      <form className="modal fields" onSubmit={add} role="dialog" aria-modal="true" aria-labelledby="add-title">
+        <h3 id="add-title" className="full">Add an opening</h3>
+        <label className="full">Job title<input name="title" required autoFocus /></label>
+        <label>Company<input name="company" required /></label>
+        <label>City<input name="city" required /></label>
+        <label className="full">Course<select name="course">{Object.entries(COURSES).map(([k, c]) => <option key={k} value={k}>{c.name}</option>)}</select></label>
+        <label className="full">Apply link<input name="url" type="url" placeholder="https://…" required /></label>
+        <label>Posted date<input name="posted" type="date" required defaultValue={day()} /></label>
+        <label>Last date<input name="closing" type="date" /></label>
+        <label className="full">Number of openings (optional)<input name="openings" type="number" min="1" /></label>
+        <div className="choose full"><button type="button" className="btn" onClick={() => setAdding(false)}>Cancel</button><button className="btn dark">Add opening</button></div>
       </form></div>)}
+    {job && picking && <PostPicker fields={postFields(job, text)} onCopy={copyPost} onClose={() => setPicking(false)} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </>);
 }
