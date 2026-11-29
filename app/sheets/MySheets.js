@@ -7,6 +7,8 @@ import Icon from "../Icon";
 import { day, useStored } from "../parts";
 import Grid, { Blocks, newId } from "./Grid";
 import Report from "./Report";
+import Upload from "./Upload";
+import { readCsv, readWorkbook } from "../../lib/excel";
 
 const TABS = [
   ["connections", "Company connections & vacancies", "Company connections & Vacancy Sourced"],
@@ -26,6 +28,7 @@ export default function MySheets({ sheets, say }) {
   const [added, setAdded] = useStored("kph-sheets-months", []);
   const [search, setSearch] = useState("");
   const file = useRef(null);
+  const [upload, setUpload] = useState(null); // an Excel file waiting to be confirmed
   const today = day().slice(0, 7);
   const months = [...new Set([...rows.map((r) => r.month), ...added, today])].sort();
   const withData = (sheet) => months.filter((m) => rows.some((r) => r.sheet === sheet && r.month === m)).pop();
@@ -58,6 +61,26 @@ export default function MySheets({ sheets, say }) {
   async function importFile(e) {
     const chosen = e.target.files[0]; e.target.value = "";
     if (!chosen) return;
+    const kind = chosen.name.split(".").pop().toLowerCase();
+    if (kind === "json") return importData(chosen);
+    if (kind !== "xlsx" && kind !== "csv") return say("Choose an Excel .xlsx file or a CSV file. Save older .xls files as .xlsx first.");
+    try {
+      const worksheets = kind === "csv" ? [{ sheet: chosen.name.replace(/\.csv$/i, ""), data: readCsv(await chosen.text()) }]
+        : await (await import("read-excel-file/browser")).default(chosen);
+      const found = readWorkbook(worksheets, today);
+      if (!found.lines.length) return say("No table with the headings of My Sheets was found in this file");
+      setUpload({ ...found, name: chosen.name });
+    } catch (error) { console.error(error); say("Could not read this file. Check that it opens in Excel."); }
+  }
+  function addUpload(changes, { added, updated, removed }) {
+    const valid = changes.map(cleanSheetChange).filter(Boolean);
+    change(valid); setUpload(null); setPicked("");
+    say(`Excel added: ${added} new, ${updated} updated${removed ? `, ${removed} deleted` : ""}`);
+    const first = valid.find((c) => c.sheet)?.sheet;
+    if (first) setTab(first); // show what arrived
+  }
+  // a backup, or the data file made from earlier records: adds only what is not there yet
+  async function importData(chosen) {
     try {
       const data = JSON.parse(await chosen.text());
       if (data.app !== "kph-my-sheets" || !Array.isArray(data.rows)) throw new Error();
@@ -162,8 +185,8 @@ export default function MySheets({ sheets, say }) {
       <div className="topbar-end">
         {tab !== "report" && <button type="button" className="btn" onClick={csv}><Icon name="download" />Download CSV</button>}
         <button type="button" className="btn" disabled={!ready || !rows.length} onClick={backup}><Icon name="copy" />Backup</button>
-        <button type="button" className="btn" disabled={!ready} onClick={() => file.current.click()}><Icon name="plus" />Import data file</button>
-        <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />
+        <button type="button" className="btn" disabled={!ready} onClick={() => file.current.click()}><Icon name="upload" />Upload Excel</button>
+        <input ref={file} type="file" accept=".xlsx,.csv,.json" hidden onChange={importFile} />
       </div>
     </header>
 
@@ -173,8 +196,8 @@ export default function MySheets({ sheets, say }) {
     </div>
 
     {!ready ? <p className="note" role="status">{cloud.state === "error" ? "Your sheets could not be loaded." : "Loading your sheets…"}</p> : (<>
-      {!rows.length && <div className="start"><Icon name="sheet" size={22} /><div><b>Your sheets are empty</b><small>Tap “Import data file” and choose my-sheets-data.json to bring in your existing records, or just start typing.</small></div>
-        <button type="button" className="btn dark" onClick={() => file.current.click()}>Import data file</button></div>}
+      {!rows.length && <div className="start"><Icon name="sheet" size={22} /><div><b>Your sheets are empty</b><small>Tap “Upload Excel” to bring in your sheet, or the my-sheets-data.json file with your earlier records. You can also just start typing.</small></div>
+        <button type="button" className="btn dark" onClick={() => file.current.click()}>Upload Excel</button></div>}
       {tab === "connections" && <>{monthBar(true)}{banner(title, month === "all" ? "All months" : monthTitle(month))}{list("connections")}</>}
       {tab === "placements" && <>{monthBar(true)}{banner(title, month === "all" ? "All months" : monthTitle(month))}{list("placements")}</>}
       {tab === "followups" && <>{monthBar(true)}{banner(title, month === "all" ? "All months" : monthTitle(month))}{side()}</>}
@@ -182,6 +205,7 @@ export default function MySheets({ sheets, say }) {
         {byMonth("MONTH", [["interviews", "Interviews Conducted (company-wise)", 270], ["studentsAttended", "Students Attended", 170], ["offline", "offline", 110], ["online", "online", 110]])}
         {monthBar(true)}{banner("Interview list", month === "all" ? "All months" : monthTitle(month))}{list("interviews")}</>}
       {tab === "performance" && performance()}
+      {upload && <Upload upload={upload} rows={rows} today={today} onAdd={addUpload} onClose={() => setUpload(null)} />}
       {tab === "report" && <Report rows={rows} month={month} months={months} onMonth={setPicked} disabled={!ready} say={say} onWords={(cells) => change([record("report", month, cells)])} />}
     </>)}
   </>);

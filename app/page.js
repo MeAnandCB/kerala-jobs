@@ -50,7 +50,8 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   const set = (k, v) => { setF((s) => ({ ...s, [k]: v })); setShown(60); };
   const isSet = (k) => f[k] !== EMPTY[k]; // changed from its starting value, so it is shown in the selected colour
-  const say = (m) => { setToast(m); setTimeout(() => setToast(""), 3500); };
+  const toastTimer = useRef(0);
+  const say = (m) => { clearTimeout(toastTimer.current); setToast(m); toastTimer.current = setTimeout(() => setToast(""), 3500); };
   useEscape(() => setHelping(false));
 
   useEffect(() => { setMounted(true); fetch("/api/jobs").then((r) => r.json()).then((d) => setProviders(d.providers)).catch(() => say("Could not read API status")); }, []);

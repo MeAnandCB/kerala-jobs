@@ -19,6 +19,7 @@ const ICONS = {
   sheet: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M9 9v12" /></>,
   slides: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M12 17v4M8 21h8M8 13V10M12 13V8M16 13v-2" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  upload: <path d="M12 16V4m-4.500 4.500L12 4l4.500 4.500M4 20h16" />,
   download: <path d="M12 3v12m-4.500-4.500L12 15l4.500-4.500M4 20h16" />,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15h-.500A1.500 1.500 0 0 1 3 13.500v-9A1.500 1.500 0 0 1 4.500 3h9A1.500 1.500 0 0 1 15 4.500V5" /></>,
   refresh: <path d="M20 11a8 8 0 0 0-14-4.500L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4.500l2-2.500m0 5v-5h-5" />,
