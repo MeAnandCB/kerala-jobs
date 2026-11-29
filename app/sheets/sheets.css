@@ -50,6 +50,14 @@
 .upload-table{max-height:38vh;overflow:auto;border:1px solid var(--line);border-radius:10px}.upload-table th{position:sticky;top:0}
 .upload .plus{color:var(--green)}.upload .edit{color:var(--orange)}.upload-remove{display:flex;align-items:flex-start;gap:9px;font-size:13px}.upload-remove input{margin-top:3px}
 
+/* Google Sheet backup */
+.gs-open i{width:9px;height:9px;border-radius:50%;background:var(--blue)}.gs-open.ok i{background:var(--green)}.gs-open.bad i{background:var(--red)}
+.modal.gs{grid-template-columns:minmax(0,1fr);width:min(520px,100%)}.gs form{display:grid;gap:12px}.gs ol{display:grid;gap:10px;margin:0;padding-left:20px;font-size:13px;line-height:1.5}.gs a{text-decoration:underline}
+.gs input{width:100%;min-width:0;height:40px;padding:0 11px;border:1px solid var(--line-2);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
+.gs-account{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}.gs-account code{padding:6px 8px;border-radius:8px;background:var(--soft);font-size:12px;overflow-wrap:anywhere}
+.gs-problem{padding:10px 12px;border:1px solid var(--red);border-radius:10px;font-size:13px}
+.gs-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.gs-actions .btn:first-child{margin-right:auto}
+
 /* Monthly report */
 .report{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:18px;align-items:start}
 .report-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}

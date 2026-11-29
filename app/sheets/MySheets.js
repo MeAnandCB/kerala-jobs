@@ -7,6 +7,7 @@ import Icon from "../Icon";
 import { day, useStored } from "../parts";
 import Grid, { Blocks, newId } from "./Grid";
 import Report from "./Report";
+import GoogleSheet, { backupState } from "./GoogleSheet";
 import Upload from "./Upload";
 import { readCsv, readWorkbook } from "../../lib/excel";
 
@@ -21,7 +22,7 @@ const TABS = [
 const SKY = "#7c90cf";
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 
-export default function MySheets({ sheets, say, verified }) {
+export default function MySheets({ sheets, backup, say, verified }) {
   const { rows, change, cloud, unsent, loaded, retry } = sheets;
   const [tab, setTab] = useStored("kph-sheets-tab", "connections");
   const [picked, setPicked] = useState(""); // a month, "all", or "" before one is chosen
@@ -30,6 +31,7 @@ export default function MySheets({ sheets, say, verified }) {
   const file = useRef(null);
   const [adding, setAdding] = useState(false); // the form for a connection typed by hand
   const [upload, setUpload] = useState(null); // an Excel file waiting to be confirmed
+  const [google, setGoogle] = useState(false); // the Google Sheet backup window
   const today = day().slice(0, 7);
   const months = [...new Set([...rows.map((r) => r.month), ...added, today])].sort();
   const withData = (sheet) => months.filter((m) => rows.some((r) => r.sheet === sheet && r.month === m)).pop();
@@ -105,7 +107,7 @@ export default function MySheets({ sheets, say, verified }) {
       change(fresh); setPicked(""); say(`${fresh.length} lines imported`);
     } catch { say("This is not a My Sheets data file"); }
   }
-  function backup() {
+  function download() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "kph-my-sheets", version: 1, rows })], { type: "application/json" }));
     a.download = `my-sheets-backup-${day()}.json`; a.click(); URL.revokeObjectURL(a.href);
@@ -116,6 +118,8 @@ export default function MySheets({ sheets, say, verified }) {
     const columns = COLUMNS[tab];
     saveCsv(`${tab}-${month}.csv`, [["Month", ...columns.map((c) => c.label || "Company")], ...lines.map((l) => [monthTitle(l.month), ...columns.map((c) => l.cells[c.key] || "")])]);
   }
+
+  const [sheetDot, sheetLabel] = backupState(backup);
 
   const waiting = unsent ? ` ${unsent} waiting.` : "";
   const [dot, status] = {
@@ -199,7 +203,8 @@ export default function MySheets({ sheets, say, verified }) {
       {cloud.state === "error" && <button type="button" className="btn" onClick={retry}>Retry now</button>}
       <div className="topbar-end">
         {tab !== "report" && <button type="button" className="btn" onClick={csv}><Icon name="download" />Download CSV</button>}
-        <button type="button" className="btn" disabled={!ready || !rows.length} onClick={backup}><Icon name="copy" />Backup</button>
+        <button type="button" className="btn" disabled={!ready || !rows.length} onClick={download}><Icon name="copy" />Download backup</button>
+        <button type="button" className={`btn gs-open ${sheetDot}`} onClick={() => setGoogle(true)}>{sheetDot ? <i /> : <Icon name="sheet" />}{sheetLabel}</button>
         <button type="button" className="btn" disabled={!ready} onClick={() => file.current.click()}><Icon name="upload" />Upload Excel</button>
         <input ref={file} type="file" accept=".xlsx,.csv,.json" hidden onChange={importFile} />
       </div>
@@ -210,6 +215,7 @@ export default function MySheets({ sheets, say, verified }) {
         {key === "report" && <Icon name="slides" size={14} />}{name}</button>)}
     </div>
 
+    {google && <GoogleSheet backup={backup} say={say} onClose={() => setGoogle(false)} />}
     {!ready ? <p className="note" role="status">{cloud.state === "error" ? "Your sheets could not be loaded." : "Loading your sheets…"}</p> : (<>
       {!rows.length && <div className="start"><Icon name="sheet" size={22} /><div><b>Your sheets are empty</b><small>Tap “Upload Excel” to bring in your sheet, or the my-sheets-data.json file with your earlier records. You can also just start typing.</small></div>
         <button type="button" className="btn dark" onClick={() => file.current.click()}>Upload Excel</button></div>}

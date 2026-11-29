@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { applyChanges, joinChange } from "../../lib/sheets";
 import { useStored } from "../parts";
+import { SAVED } from "../useBackup";
 
 const RETRY = 30_000, BATCH = 200;
 
@@ -50,6 +51,7 @@ export function useSheets(enabled) {
       try {
         await ask({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes: batch }) });
         setSaved((rows) => applyChanges(rows, batch));
+        dispatchEvent(new Event(SAVED));
         // a line changed again while this was being sent stays in the queue
         setWaiting((w) => { const left = { ...w }; for (const c of batch) if (left[c.id] === c) delete left[c.id]; return left; });
       } catch (e) { setCloud({ state: "error", note: e.message }); }

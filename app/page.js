@@ -8,6 +8,7 @@ import Icon from "./Icon";
 import { useCloudMarks } from "./useCloudMarks";
 import MySheets from "./sheets/MySheets";
 import { useSheets } from "./sheets/useSheets";
+import { useBackup } from "./useBackup";
 import { saveCsv } from "../lib/csv";
 import { connectionChanges, monthTitle } from "../lib/sheets";
 import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape, useStored } from "./parts";
@@ -74,6 +75,8 @@ export default function Home() {
   const [toConnect, setToConnect] = useStored("kph-verify-waiting", []); // verify marks not yet written to the sheets
   useEffect(() => { if (inSheets || toConnect.length) setWantSheets(true); }, [inSheets, toConnect]);
   const sheets = useSheets(wantSheets);
+  const backup = useBackup();
+  useEffect(() => { if (backup.problem) say("Google Sheet backup failed. Open My Sheets to see why."); }, [backup.problem?.message]);
   useEffect(() => {
     if (!sheets.loaded || !toConnect.length) return;
     const result = connectionChanges(sheets.rows, toConnect), last = toConnect[toConnect.length - 1];
@@ -365,7 +368,7 @@ export default function Home() {
         <RailButton icon={theme === "dark" ? "sun" : "moon"} label={theme === "dark" ? "Light mode" : "Dark mode"} name={theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} />
         <div className="rail-user"><span className="me" title="Luminar Technolab">LT</span><span className="rail-name">Luminar Technolab</span></div>
       </nav>
-      <main className="page">{inSheets ? <MySheets sheets={sheets} say={say} verified={all.filter((j) => marks[j.url]?.verified).map((j) => ({ add: true, date: marks[j.url].verified, job: { url: j.url, title: j.title, company: j.company } }))} /> : openUrl ? detailPage() : listPage()}</main>
+      <main className="page">{inSheets ? <MySheets sheets={sheets} backup={backup} say={say} verified={all.filter((j) => marks[j.url]?.verified).map((j) => ({ add: true, date: marks[j.url].verified, job: { url: j.url, title: j.title, company: j.company } }))} /> : openUrl ? detailPage() : listPage()}</main>
     </div>
 
     {!inSheets && <div className="help">

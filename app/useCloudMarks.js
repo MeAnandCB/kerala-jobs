@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { changePatch, cloudJobs, mergeCloud } from "../lib/marks";
 import { useStored } from "./parts";
+import { SAVED } from "./useBackup";
 
 const RETRY = 30_000;
 
@@ -49,6 +50,7 @@ export function useCloudMarks(findJob) {
       try {
         const changes = batch.map(([url, patch]) => ({ url, patch, job: findJob(url) }));
         await ask({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes }) });
+        dispatchEvent(new Event(SAVED));
         // a job changed again while this was being sent stays in the queue
         setWaiting((w) => { const left = { ...w }; for (const [url, patch] of batch) if (left[url] === patch) delete left[url]; return left; });
       } catch (e) { setCloud({ state: "error", note: e.message }); }
