@@ -45,7 +45,7 @@ async function eachLine(response, use) {
 }
 // City filter choices that stand for a group of cities; the @ keeps them apart from a city's name
 const REGIONS = [["@kerala", "All Kerala"], ["@outside", "Outside Kerala"]];
-const inCity = (j, city) => !city || (city.startsWith("@") ? regionOf(j.city) === city.slice(1) : j.city === city);
+const inCity = (j, city) => !city || (city.startsWith("@") ? regionOf(j.city, j.source === "Added manually") === city.slice(1) : j.city === city);
 
 export default function Home() {
   const [f, setF] = useState(EMPTY);
