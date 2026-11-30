@@ -40,7 +40,7 @@ Without this, the marks stay in one browser. With it, every device that opens th
 Saved in the `marks` collection, one record per job: shortlisted, verified date, number of openings, and the job's title, company, city, source, dates, courses and link. The job description is not saved. Marks already in a browser are uploaded the first time it connects. Other devices show changes when the page is reloaded. Removing a mark keeps the record, with shortlisted and verified switched off.
 
 ## My Sheets
-Menu → My Sheets, under Insights. Five sheets that work like a spreadsheet (type in a cell, move with Enter and the arrow keys, paste rows copied from Excel or Google Sheets): company connections and vacancies, interviews, monthly company updates, individual placements, and targets and performance. "Monthly report (PPT)" turns one month into a designed PowerPoint file.
+Menu → My Sheets, under Insights. Five sheets that work like a spreadsheet (type in a cell, move with Enter and the arrow keys, paste rows copied from Excel or Google Sheets): company connections and vacancies, interviews, monthly company updates, individual placements, and targets and performance. "Monthly report (PPT)" turns one month into a designed PowerPoint file, in one of four templates (Classic Navy, Midnight, Clean White, Sunrise). **Preview** shows every slide large before you download; the template can be changed there too. What goes on the slides is decided in `lib/report.js`, and how each template looks in `lib/designs/`.
 
 Course, Mode and Result (Course also in placements) have a list behind the arrow in each cell; typing something else still works. The lists are in `lib/sheets.js`. The report shows short course names and counts old spellings under the same course.
 
