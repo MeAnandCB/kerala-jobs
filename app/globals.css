@@ -133,7 +133,7 @@ tr.row{cursor:pointer}tr.row:hover{background:var(--soft)}tr.row.closing{backgro
 td.job{min-width:230px}td.job a{font-weight:600}td.date{white-space:nowrap}.row-actions{display:flex;align-items:center;gap:6px}
 
 .empty{display:grid;justify-items:center;gap:10px;padding:56px 20px;border:1px dashed var(--line-2);border-radius:10px;color:var(--muted);text-align:center}.empty p{margin:0}
-.more{align-self:center;margin-top:20px}.note{margin:20px 0 0;max-width:calc(100% - 100px);color:var(--muted);font-size:12px}
+.more{align-self:center;margin-top:20px}.more-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:20px}.note{margin:20px 0 0;max-width:calc(100% - 100px);color:var(--muted);font-size:12px}
 
 /* Job details */
 .detail{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;grid-template-areas:"summary side" "about side";align-items:start;gap:16px;padding-top:16px;border-top:1px solid var(--line)}

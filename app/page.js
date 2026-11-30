@@ -22,7 +22,8 @@ const parkUrls = new Set(snapshot.jobs.map((j) => j.url));
 // Browsers allow a site about 5 MB. The newest jobs keep their full text, leaving room for the shortlist.
 const fit = (jobs, room = 3_000_000) => jobs.map((j) => (!j.description || (room -= j.description.length) >= 0 ? j : { ...j, description: "" }));
 
-const EMPTY = { q: "", course: "", city: "", source: "", level: "", days: 30, only: "", sort: "posted" };
+// Every open job shows at the start (days: 0 is "Any date"), so the list agrees with the "All open" count
+const EMPTY = { q: "", course: "", city: "", source: "", level: "", days: 0, only: "", sort: "posted" };
 
 const byPosted = (a, b) => (b.posted === "NA" ? "" : b.posted).localeCompare(a.posted === "NA" ? "" : a.posted);
 const lastDate = (j) => j.closing === "NA" ? "9999" : j.closing; // no last date sorts to the end
@@ -306,7 +307,10 @@ export default function Home() {
 
     {!jobs.length && <div className="empty"><Icon name="search" size={28} /><p>No openings match these filters.</p><button className="btn dark" onClick={() => setF(EMPTY)}>Clear filters</button></div>}
     {view === "cards" ? <div className="grid">{jobs.slice(0, shown).map(card)}</div> : jobs.length > 0 && table()}
-    {jobs.length > shown && <button className="btn more" onClick={() => setShown(shown + 60)}>Show more</button>}
+    {jobs.length > shown && <div className="more-row">
+      <button className="btn" onClick={() => setShown(shown + 60)}>Show more ({shown} of {jobs.length} shown)</button>
+      <button className="btn dark" onClick={() => setShown(jobs.length)}>Show all {jobs.length}</button>
+    </div>}
     <p className="note">Verify a job before sharing it, and never send students to openings that ask for a fee. NA means not stated or not collected. IT park list collected {nice(snapshot.collected)}.</p>
   </>);
 
