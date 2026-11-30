@@ -10,14 +10,16 @@
 
 | Source | Key | Covers | Check before relying on it |
 |---|---|---|---|
-| Adzuna | free | Kerala search | Organisations get a trial, then need a licence. Show "Jobs by Adzuna". |
-| Jooble (India key) | free | Kerala search | 100 requests a day. Fetching all courses uses 10. |
-| JSearch | free tier | Google for Jobs | 200 requests a month. Fetching all courses uses 10; results are kept for 48 hours. |
-| Careerjet | publisher key | Kerala search | Needs your public IP. Runs only with one course selected. |
-| Greenhouse / Lever | none | Companies you list | Only companies using these systems. |
+| Adzuna | free | Kerala + IT cities | Organisations get a trial, then need a licence. Show "Jobs by Adzuna". |
+| Jooble (India key) | free | Kerala + IT cities | 100 requests a day. Fetching all courses uses 20. |
+| JSearch | free tier | Google for Jobs: Kerala + IT cities | 200 requests a month. Fetching all courses uses 20; Kerala results are kept for 72 hours, the others for 96. |
+| Careerjet | publisher key | Kerala + IT cities | Needs your public IP. Runs only with one course selected. |
+| Greenhouse / Lever | none | Companies you list, Kerala + IT cities | Only companies using these systems. |
 | Himalayas, Jobicy, Remotive | none | Remote jobs only | Keep source links. Do not re-post their jobs to other job boards. |
 
-Results are saved in `.cache/` for 6 to 48 hours to respect request limits.
+Outside Kerala, only these cities are shown: Bengaluru, Chennai, Coimbatore, Mysuru, Mangaluru, Hyderabad, Pune, Mumbai (with Thane) and Delhi NCR. The list is `OUTSIDE` in `lib/courses.js`. Adzuna, Jooble, JSearch and Careerjet are searched twice for each course, once for Kerala and once for all of India, and only jobs in Kerala or these cities are kept, so a smaller city may get few results. The City filter has **All Kerala** and **Outside Kerala**.
+
+Results are saved in `.cache/` for 6 to 96 hours to respect request limits.
 The IT park list in `data/snapshot.json` does not update by itself. To refresh it, run `npm run update-jobs` (needs Node.js 22.12 or newer), then build the app again. Its job descriptions are read from the park's job page when you open a job, and saved for 24 hours (`lib/parks.js`).
 Shortlist, verified marks and manual jobs are stored in your browser. With Firebase set up, shortlist and verified marks are saved there too. Download the CSV for a copy.
 

@@ -21,12 +21,10 @@ export async function POST(request) {
     if (p.oneCourseOnly && !course) return { ...base, state: "skipped", note: "Choose one course (saves quota)" };
     let fromCache = true; const found = new Set(), errors = [];
     // one at a time, to stay polite with rate limits
-    for (const { key, query } of queriesFor(p, course)) {
+    for (const { key, query, outside, ttl } of queriesFor(p, course)) {
       const config = createHash("sha1").update(p.needs.map((k) => process.env[k]).join("|")).digest("hex").slice(0, 8);
-      // a single saved list holds only jobs that matched the courses of that time, so a new course must fetch it again
-      const saved = p.perCourse ? key : `${key}${Object.keys(COURSES).length}`;
       try {
-        const r = await cached(`v1-${p.id}-${saved}-${config}`, p.ttl, async () => (await p.run({ query, ...ctx })).filter(Boolean));
+        const r = await cached(`v1-${p.id}-${key}-${config}`, ttl, async () => (await p.run({ query, outside, ...ctx })).filter(Boolean));
         fromCache &&= r.cached;
         const rows = r.data.map((j) => ({ ...j, fetched: new Date(r.at).toISOString().slice(0, 10) }));
         rows.forEach((j) => found.add(j.url)); jobs.push(...rows);
@@ -35,7 +33,8 @@ export async function POST(request) {
         if (/429|401|403/.test(e.message)) break;
       }
     }
-    const note = errors.length ? errors[0] : fromCache ? `Saved result (refreshes every ${p.ttl}h)` : "Fetched now";
+    const every = p.outsideTtl ? `${p.ttl}–${p.outsideTtl}h` : `${p.ttl}h`;
+    const note = errors.length ? errors[0] : fromCache ? `Saved result (refreshes every ${every})` : "Fetched now";
     return { ...base, state: errors.length ? "error" : "ok", count: found.size, note };
   }));
 

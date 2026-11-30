@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import snapshot from "../data/snapshot.json";
-import { COURSES, level } from "../lib/courses";
+import { COURSES, level, regionOf } from "../lib/courses";
 import { postFields } from "../lib/post";
 import PostPicker from "./PostPicker";
 import Icon from "./Icon";
@@ -31,6 +31,9 @@ const SORTS = {
   company: ["Company A–Z", (a, b) => a.company.localeCompare(b.company) || byPosted(a, b)],
 };
 const ALL_COURSES = { name: "All courses", color: "var(--ink)" };
+// City filter choices that stand for a group of cities; the @ keeps them apart from a city's name
+const REGIONS = [["@kerala", "All Kerala"], ["@outside", "Outside Kerala"]];
+const inCity = (j, city) => !city || (city.startsWith("@") ? regionOf(j.city) === city.slice(1) : j.city === city);
 
 export default function Home() {
   const [f, setF] = useState(EMPTY);
@@ -122,7 +125,7 @@ export default function Home() {
     return (j.closing === "NA" || j.closing >= today)
       && (!f.days || j.posted === "NA" || j.posted >= day(-f.days))
       && (skip === "course" || !f.course || j.courses.includes(f.course))
-      && (!f.city || j.city === f.city) && (!f.source || j.source === f.source)
+      && inCity(j, f.city) && (!f.source || j.source === f.source)
       && (!f.level || level(j.title) === f.level)
       && (f.only !== "verified" || m.verified) && (f.only !== "saved" || m.saved)
       && (f.only !== "closing" || soon(j))
@@ -264,7 +267,7 @@ export default function Home() {
       <Chip icon="calendar" label="Date range" value={f.days} on={isSet("days")} onChange={(v) => set("days", +v)} options={[[3, "Last 3 days"], [7, "Last 7 days"], [30, "Last 30 days"], [0, "Any date"]]} />
       <Chip icon="target" label="Status" value={f.only} on={isSet("only")} onChange={(v) => set("only", v)} options={views.map(([k, name, , n]) => [k, `${name} (${n})`])} />
       <Chip icon="globe" label="Source" value={f.source} on={isSet("source")} onChange={(v) => set("source", v)} options={[["", "All"], ...uniq("source").map((v) => [v, v])]} />
-      <Chip icon="pin" label="City" value={f.city} on={isSet("city")} onChange={(v) => set("city", v)} options={[["", "All"], ...uniq("city").map((v) => [v, v])]} />
+      <Chip icon="pin" label="City" value={f.city} on={isSet("city")} onChange={(v) => set("city", v)} options={[["", "All"], ...REGIONS, ...uniq("city").map((v) => [v, v])]} />
       <Chip icon="layers" label="Level" value={f.level} on={isSet("level")} onChange={(v) => set("level", v)} options={[["", "All"], ...["Intern / Trainee", "Junior", "Experienced", "Not stated"].map((v) => [v, v])]} />
       {Object.keys(EMPTY).some(isSet) && <button className="reset" onClick={() => setF(EMPTY)}>Reset</button>}
       <Chip className="sort" icon="sort" label="Sort by" value={f.sort} on={isSet("sort")} onChange={(v) => set("sort", v)} options={Object.entries(SORTS).map(([k, [name]]) => [k, name])} />
