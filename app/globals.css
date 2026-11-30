@@ -22,6 +22,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disa
 .rail button::after{content:attr(data-tip);position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);padding:6px 10px;border-radius:7px;background:#0e0e10;color:#fff;font-size:12px;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s}
 .rail button:hover::after,.rail button:focus-visible::after{opacity:1;visibility:visible}
 .rail hr{width:24px;margin:5px 0;border:0;border-top:1px solid var(--line)}
+.rail .version{font-size:11px;font-weight:700}
 .badge{position:absolute;top:-4px;right:-9px;min-width:17px;height:17px;padding:0 4px;border:2px solid var(--surface);border-radius:99px;background:var(--red);color:#fff;font-size:9px;font-weight:700;line-height:13px;text-align:center}
 .space{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}.brand{writing-mode:vertical-rl;font-size:16px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
 .me{flex:none;display:grid;place-items:center;width:36px;height:36px;margin-top:8px;border-radius:50%;background:#d4a85c;color:#fff;font-size:12px;font-weight:700}
@@ -35,6 +36,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disa
   .wide .rail button:not(.rail-head button){display:flex;align-items:center;gap:11px;width:100%;padding:0 10px;font-size:13px;font-weight:500;text-align:left}
   .wide .rail button:not(.on,[aria-current=true],:hover){color:var(--text-2)}.wide .rail button[aria-current=true]{font-weight:700}
   .wide .rail button::after,.wide .rail .badge,.wide .brand{display:none}
+  .wide .version-short{display:none}
   .wide .rail-name{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .wide .rail-count{display:block;flex:none;min-width:24px;padding:1px 7px;border-radius:99px;color:var(--muted);font-size:11px;font-weight:700;text-align:center}
   .wide .rail-count.alert{background:var(--red);color:#fff}.wide .rail button.on .rail-count:not(.alert){color:#fff}
@@ -157,6 +159,11 @@ td.job{min-width:230px}td.job a{font-weight:600}td.date{white-space:nowrap}.row-
 .api{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.api>i{flex:none;width:9px;height:9px;margin-top:6px;border-radius:50%;background:var(--grey)}
 .api>i.ok,.api>i.ready{background:var(--green)}.api>i.error{background:var(--red)}.api>i.skipped{background:var(--orange)}.api a{font-weight:600}.api a:hover{text-decoration:underline}.api small{overflow-wrap:anywhere}
 
+/* What's new, in the side drawer */
+.release{padding:12px 0;border-top:1px solid var(--line)}.drawer .release h3{display:flex;align-items:center;gap:8px;margin:0}
+.release h3 em{padding:1px 8px;border-radius:99px;background:var(--accent);color:var(--accent-text);font-size:11px;font-style:normal}
+.release ul{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--text-2)}.release li{margin:3px 0}
+
 /* Help */
 .help{position:fixed;right:max(38px,calc((100vw - 1640px) / 2 + 18px));bottom:36px;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .help-btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border:1.5px solid var(--ink);border-radius:99px;background:var(--surface);font-size:13px;font-weight:700;box-shadow:var(--lift)}
@@ -192,7 +199,7 @@ td.job{min-width:230px}td.job a{font-weight:600}td.date{white-space:nowrap}.row-
 @media(max-width:760px){
   .shell{grid-template-columns:minmax(0,1fr);width:100%;min-height:100vh;margin:0;border-radius:0}
   .rail{position:fixed;inset:auto 0 0;z-index:5;flex-direction:row;justify-content:space-around;gap:0;height:60px;padding:0 4px;border:0;border-top:1px solid var(--line);background:var(--surface)}
-  .rail hr,.rail .space,.rail-head,.rail-user,.rail button::after{display:none}.rail button{width:34px}
+  .rail hr,.rail .space,.rail .version,.rail-head,.rail-user,.rail button::after{display:none}.rail button{width:34px}
   .page{padding:0 14px 130px}
   .topbar>.rule{display:none}.heading{flex-basis:100%}.seg{margin:0}.topbar-end{flex-basis:100%}.total{margin:0 0 0 auto;padding:0;border:0}.topbar-end>.accent{flex-basis:100%}
   .searchbox{flex-basis:100%;max-width:none;height:38px}.searchbox input{font-size:16px}.chip.sort{margin-left:0}

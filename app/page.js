@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import snapshot from "../data/snapshot.json";
 import { COURSES, level, regionOf } from "../lib/courses";
 import { postFields } from "../lib/post";
+import { VERSION, VERSIONS } from "../lib/versions";
 import PostPicker from "./PostPicker";
 import Icon from "./Icon";
 import { useCloudMarks } from "./useCloudMarks";
@@ -62,7 +63,7 @@ export default function Home() {
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
   const [shown, setShown] = useState(60);
-  const [panel, setPanel] = useState(""); // the side drawer: "", "insights" or "apis"
+  const [panel, setPanel] = useState(""); // the side drawer: "", "insights", "apis" or "versions"
   const [helping, setHelping] = useState(false);
   const [mounted, setMounted] = useState(false);
   const set = (k, v) => { setF((s) => ({ ...s, [k]: v })); setShown(60); };
@@ -378,6 +379,13 @@ export default function Home() {
     <p className="muted">Add keys in .env.local and restart.</p>
   </>);
 
+  const whatsNew = () => VERSIONS.map((v) => (
+    <section key={v.number} className="release">
+      <h3>Version {v.number}{v.number === VERSION && <em>Current</em>}</h3>
+      <small>{fullDate(v.date)}</small>
+      <ul>{v.changes.map((c) => <li key={c}>{c}</li>)}</ul>
+    </section>));
+
   return (<>
     <div className={wide ? "shell wide" : "shell"}>
       <nav className="rail" aria-label="Main">
@@ -393,6 +401,9 @@ export default function Home() {
         <div className="space"><span className="brand" aria-hidden="true">placement hub</span></div>
         <RailButton icon="gear" label={errors ? `Job APIs, ${errors} with problems` : "Job APIs"} name="Job APIs" count={errors || undefined} active={panel === "apis"} badge={errors} onClick={() => setPanel("apis")} />
         <RailButton icon={theme === "dark" ? "sun" : "moon"} label={theme === "dark" ? "Light mode" : "Dark mode"} name={theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} />
+        <button type="button" className="version" data-tip={`Version ${VERSION}: what's new`} aria-label={`Version ${VERSION}: what's new`} aria-current={panel === "versions" ? "true" : undefined} onClick={() => setPanel("versions")}>
+          <span className="version-short">v{VERSION}</span><span className="rail-name">Version {VERSION} · What’s new</span>
+        </button>
         <div className="rail-user"><span className="me" title="Luminar Technolab">LT</span><span className="rail-name">Luminar Technolab</span></div>
       </nav>
       <main className="page">{inSheets ? <MySheets sheets={sheets} backup={backup} say={say} verified={all.filter((j) => marks[j.url]?.verified).map((j) => ({ add: true, date: marks[j.url].verified, job: { url: j.url, title: j.title, company: j.company } }))} /> : openUrl ? detailPage() : listPage()}</main>
@@ -408,13 +419,14 @@ export default function Home() {
           <h3>Good to know</h3>
           <p>Level and course are guessed from the job title; Flutter is also picked up from some developer job descriptions. NA means not stated or not collected. Counts are job postings, not vacancies. Verify a job before sharing it, and never send students to openings that ask for a fee. Jooble dates show when the listing was last updated.</p>
           <p>Luminar Technolab courses · IT park list collected {nice(snapshot.collected)} · live APIs on demand</p>
+          <button type="button" className="btn" onClick={() => { setHelping(false); setPanel("versions"); }}>Version {VERSION} · What’s new</button>
         </div>)}
       <button className="help-btn" aria-expanded={helping} onClick={() => setHelping(!helping)}><Icon name={helping ? "close" : "help"} />Help</button>
     </div>}
 
     {panel && (
-      <Drawer title={panel === "apis" ? "Job APIs" : "Insights"} onClose={() => setPanel("")}>
-        {panel === "apis" ? apis() : <>{bars("By city", tally((j) => j.city), "city")}{bars("Top sources", tally((j) => j.source), "source")}<p className="muted">Counts follow your current filters. Tap a bar to filter, and tap it again to clear.</p></>}
+      <Drawer title={{ apis: "Job APIs", insights: "Insights", versions: "What’s new" }[panel]} onClose={() => setPanel("")}>
+        {panel === "versions" ? whatsNew() : panel === "apis" ? apis() : <>{bars("By city", tally((j) => j.city), "city")}{bars("Top sources", tally((j) => j.source), "source")}<p className="muted">Counts follow your current filters. Tap a bar to filter, and tap it again to clear.</p></>}
       </Drawer>)}
 
     {adding && (<div className="overlay" onClick={(e) => e.target === e.currentTarget && setAdding(false)}>

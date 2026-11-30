@@ -5,6 +5,9 @@
 2. In Terminal, inside this folder: `npm install` then `npm run dev`
 3. Open http://127.0.0.1:3000
 
+## Version number
+The app shows its version at the bottom of the side menu and in Help (on a phone, use Help). Tap it to see **What's new**. With every update, add an entry at the top of `lib/versions.js`; the top entry is the version shown.
+
 ## Add API keys
 `cp .env.example .env.local`, fill in the keys, then restart. Open `.env.local` in any text editor.
 
