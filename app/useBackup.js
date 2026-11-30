@@ -54,7 +54,7 @@ export function useBackup() {
   return {
     info, busy, problem, waiting: !!due && connected, reload: load,
     connect: (link) => act({ action: "connect", link }),
-    run: () => act({ action: "run" }),
+    run: () => act({ action: "run", all: true }), // "Back up now" rewrites every tab
     stop: () => act({ action: "stop" }),
   };
 }

@@ -35,7 +35,7 @@ export default function GoogleSheet({ backup, onClose, say }) {
           <p role="status">Connected to <a href={url} target="_blank" rel="noreferrer">{info.title || "your sheet"}</a>.<br />
             Last backup: {info.lastAt ? when(info.lastAt) : "not yet"}.{waiting && !problem ? " New changes will be copied shortly." : ""}</p>
           {failure}
-          <small>The app rewrites the tabs whose names start with “Backup - ”, so type your changes in the app, not in those tabs. Your other tabs are not touched.</small>
+          <small>The app rewrites the tabs it made (Connections, Interviews, Follow-up, Placements, Performance, Report notes and Saved jobs), so type your changes in the app, not in those tabs. Your own tabs are not touched.</small>
           <div className="gs-actions">
             <button type="button" className="btn" disabled={busy} onClick={() => backup.stop()}>Stop backup</button>
             <button type="button" className="btn" onClick={onClose}>Close</button>
