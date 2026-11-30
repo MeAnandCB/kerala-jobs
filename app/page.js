@@ -31,6 +31,17 @@ const SORTS = {
   company: ["Company A–Z", (a, b) => a.company.localeCompare(b.company) || byPosted(a, b)],
 };
 const ALL_COURSES = { name: "All courses", color: "var(--ink)" };
+// Calls `use` with each line of a JSON-lines reply as soon as it arrives
+async function eachLine(response, use) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (let rest = "";;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const lines = (rest + value).split("\n");
+    rest = lines.pop();
+    lines.forEach((line) => use(JSON.parse(line)));
+  }
+}
 // City filter choices that stand for a group of cities; the @ keeps them apart from a city's name
 const REGIONS = [["@kerala", "All Kerala"], ["@outside", "Outside Kerala"]];
 const inCity = (j, city) => !city || (city.startsWith("@") ? regionOf(j.city) === city.slice(1) : j.city === city);
@@ -46,6 +57,7 @@ export default function Home() {
   const [providers, setProviders] = useState([]);
   const [reports, setReports] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(""); // searches finished, while fetching
   const [toast, setToast] = useState("");
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -139,18 +151,30 @@ export default function Home() {
   const tally = (fn) => Object.entries(jobs.reduce((o, j) => ((o[fn(j)] = (o[fn(j)] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]);
   const uniq = (k) => [...new Set(all.map((j) => j[k]))].sort();
 
+  // Jobs are added as each search finishes, so the slow searches don't hold back the others
   async function refresh() {
-    setBusy(true); setReports([]);
+    setBusy(true); setReports([]); setProgress("");
+    const urls = new Set();
+    let total = 0, finished = 0, failed = 0, complete = false;
     try {
       const r = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ course: f.course }) });
       if (!r.ok) throw new Error();
-      const d = await r.json();
-      setReports(d.reports);
-      const urls = new Set(d.jobs.map((j) => j.url));
-      setLive((old) => fit([...d.jobs, ...old.filter((j) => !urls.has(j.url) && j.fetched >= day(-30))]));
-      const failed = d.reports.filter((x) => x.state === "error").length; // details are in the Job APIs drawer
-      say(`${d.jobs.length} live openings received${failed ? `. Problems with ${failed}, see Job APIs.` : ""}`);
-    } catch { say("Refresh failed. Check that the app is still running."); }
+      await eachLine(r, (d) => {
+        if (d.total) total = d.total;
+        if (d.jobs) {
+          setProgress(`${++finished} of ${total}`);
+          if (d.jobs.length) {
+            const fresh = new Map(d.jobs.map((j) => [j.url, j]));
+            fresh.forEach((_, url) => urls.add(url));
+            setLive((old) => fit([...fresh.values(), ...old.filter((j) => !fresh.has(j.url) && j.fetched >= day(-30))]));
+          }
+        }
+        if (d.report) { if (d.report.state === "error") failed++; setReports((list) => [...list, d.report]); } // details are in the Job APIs drawer
+        if (d.end) complete = true;
+      });
+      if (!complete) throw new Error();
+      say(`${urls.size} live openings received${failed ? `. Problems with ${failed}, see Job APIs.` : ""}`);
+    } catch { say(urls.size ? `Refresh stopped early. ${urls.size} live openings were received.` : "Refresh failed. Check that the app is still running."); }
     setBusy(false);
   }
 
@@ -258,7 +282,7 @@ export default function Home() {
       </div>
       <div className="topbar-end">
         <p className="total"><b>{jobs.length}</b><span>postings · {new Set(jobs.map((j) => j.company)).size} companies</span></p>
-        <button className="btn accent" onClick={refresh} disabled={busy}>{busy ? <span className="spin" /> : <Icon name="refresh" />}{busy ? "Fetching…" : `Fetch live jobs${f.course ? ": " + COURSES[f.course].name : ""}`}</button>
+        <button className="btn accent" onClick={refresh} disabled={busy}>{busy ? <span className="spin" /> : <Icon name="refresh" />}{busy ? `Fetching… ${progress}` : `Fetch live jobs${f.course ? ": " + COURSES[f.course].name : ""}`}</button>
       </div>
     </header>
 

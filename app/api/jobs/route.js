@@ -13,31 +13,57 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const course = Object.hasOwn(COURSES, body.course) ? body.course : "";
   const ctx = { userAgent: request.headers.get("user-agent") || "", referer: origin + "/" };
-  const jobs = [];
+  const total = PROVIDERS.filter((p) => !notRun(p, course)).reduce((n, p) => n + queriesFor(p, course).length, 0);
 
-  const reports = await Promise.all(PROVIDERS.map(async (p) => {
-    const base = { id: p.id, name: p.name };
-    if (missing(p).length) return { ...base, state: "off", note: "Not set up" };
-    if (p.oneCourseOnly && !course) return { ...base, state: "skipped", note: "Choose one course (saves quota)" };
-    let fromCache = true; const found = new Set(), errors = [];
-    // one at a time, to stay polite with rate limits
-    for (const { key, query, outside, ttl } of queriesFor(p, course)) {
+  // One line of JSON for each finished search, so the page can show jobs while slower searches are still running
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      // if the page has gone, the searches still finish and are saved for next time
+      const send = (data) => { try { controller.enqueue(encoder.encode(JSON.stringify(data) + "\n")); } catch {} };
+      send({ total });
+      await Promise.all(PROVIDERS.map(async (p) => send({ report: await search(p, course, ctx, (jobs) => send({ jobs })) })));
+      send({ end: true });
+      try { controller.close(); } catch {}
+    },
+  });
+  // no-transform stops compression, which would hold the lines back
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store, no-transform" } });
+}
+
+function notRun(p, course) {
+  if (missing(p).length) return { state: "off", note: "Not set up" };
+  if (p.oneCourseOnly && !course) return { state: "skipped", note: "Choose one course (saves quota)" };
+  return null;
+}
+
+// Runs one source's searches and returns its report. `found` is called after each search, with its jobs.
+async function search(p, course, ctx, found) {
+  const base = { id: p.id, name: p.name };
+  const skip = notRun(p, course);
+  if (skip) return { ...base, ...skip };
+  const waiting = queriesFor(p, course), urls = new Set(), errors = [];
+  let fromCache = true, refused = false;
+  // taken in order, one at a time unless the source sets atOnce, to stay polite with rate limits
+  const worker = async () => {
+    while (waiting.length && !refused) {
+      const { key, query, outside, ttl } = waiting.shift();
       const config = createHash("sha1").update(p.needs.map((k) => process.env[k]).join("|")).digest("hex").slice(0, 8);
+      let rows = [];
       try {
         const r = await cached(`v1-${p.id}-${key}-${config}`, ttl, async () => (await p.run({ query, outside, ...ctx })).filter(Boolean));
         fromCache &&= r.cached;
-        const rows = r.data.map((j) => ({ ...j, fetched: new Date(r.at).toISOString().slice(0, 10) }));
-        rows.forEach((j) => found.add(j.url)); jobs.push(...rows);
+        rows = r.data.map((j) => ({ ...j, fetched: new Date(r.at).toISOString().slice(0, 10) }));
+        rows.forEach((j) => urls.add(j.url));
       } catch (e) {
         errors.push(e.message?.startsWith("HTTP") ? e.message : "Request failed");
-        if (/429|401|403/.test(e.message)) break;
+        if (/429|401|403/.test(e.message)) refused = true;
       }
+      found(rows);
     }
-    const every = p.outsideTtl ? `${p.ttl}–${p.outsideTtl}h` : `${p.ttl}h`;
-    const note = errors.length ? errors[0] : fromCache ? `Saved result (refreshes every ${every})` : "Fetched now";
-    return { ...base, state: errors.length ? "error" : "ok", count: found.size, note };
-  }));
-
-  const unique = [...new Map(jobs.map((j) => [j.url, j])).values()];
-  return Response.json({ jobs: unique, reports });
+  };
+  await Promise.all(Array.from({ length: p.atOnce || 1 }, worker));
+  const every = p.outsideTtl ? `${p.ttl}–${p.outsideTtl}h` : `${p.ttl}h`;
+  const note = errors.length ? errors[0] : fromCache ? `Saved result (refreshes every ${every})` : "Fetched now";
+  return { ...base, state: errors.length ? "error" : "ok", count: urls.size, note };
 }

@@ -19,7 +19,7 @@
 
 Outside Kerala, only these cities are shown: Bengaluru, Chennai, Coimbatore, Mysuru, Mangaluru, Hyderabad, Pune, Mumbai (with Thane) and Delhi NCR. The list is `OUTSIDE` in `lib/courses.js`. Adzuna, Jooble, JSearch and Careerjet are searched twice for each course, once for Kerala and once for all of India, and only jobs in Kerala or these cities are kept, so a smaller city may get few results. The City filter has **All Kerala** and **Outside Kerala**.
 
-Results are saved in `.cache/` for 6 to 96 hours to respect request limits.
+Results are saved in `.cache/` for 6 to 96 hours to respect request limits. **Fetch live jobs** adds jobs to the page as each search finishes. JSearch is the slow one, so it runs three searches at a time; the button shows how many searches are done.
 The IT park list in `data/snapshot.json` does not update by itself. To refresh it, run `npm run update-jobs` (needs Node.js 22.12 or newer), then build the app again. Its job descriptions are read from the park's job page when you open a job, and saved for 24 hours (`lib/parks.js`).
 Shortlist, verified marks and manual jobs are stored in your browser. With Firebase set up, shortlist and verified marks are saved there too. Download the CSV for a copy.
 
