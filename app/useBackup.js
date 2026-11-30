@@ -43,7 +43,8 @@ export function useBackup() {
 
   useEffect(() => {
     if (!due || !connected || busy) return;
-    const wait = Math.max(PAUSE, last.current + (problem ? AGAIN : APART) - Date.now());
+    // the longer wait is for trying the same changes again: a newer change goes after the usual wait
+    const wait = Math.max(PAUSE, last.current + (problem && due <= last.current ? AGAIN : APART) - Date.now());
     const timer = setTimeout(() => act({ action: "run" }), wait);
     // leaving the page sends it at once
     const leave = () => { if (document.visibilityState === "hidden") { clearTimeout(timer); act({ action: "run" }); } };
@@ -54,7 +55,7 @@ export function useBackup() {
   return {
     info, busy, problem, waiting: !!due && connected, reload: load,
     connect: (link) => act({ action: "connect", link }),
-    run: () => act({ action: "run", all: true }), // "Back up now" rewrites every tab
+    run: () => act({ action: "run" }),
     stop: () => act({ action: "stop" }),
   };
 }
