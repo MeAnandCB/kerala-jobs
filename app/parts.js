@@ -1,6 +1,7 @@
 // Display pieces of the page. They live outside the page component so that typing in a card never rebuilds it.
 import { useEffect, useState } from "react";
 import Icon from "./Icon";
+import LOGOS from "../data/logos.json";
 
 // A value that is remembered in this browser
 export function useStored(key, initial) {
@@ -50,11 +51,23 @@ export function Timeline({ job, format = nice }) {
     </div>);
 }
 
-const TINTS = ["#4fae8c", "#3fa7dd", "#c77fd0", "#c99a48", "#ee8327", "#6f7fe4", "#dc5f80", "#3f9e9a"];
-export function Avatar({ name }) {
-  const initials = (name.match(/[\p{L}\p{N}]+/gu) || ["?"]).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-  const tint = TINTS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % TINTS.length];
-  return <span className="avatar" style={{ background: tint }} aria-hidden="true">{initials}</span>;
+// A company shows its own logo: from its IT park listing (data/logos.json) or from the live job source. Without
+// one, or if the picture cannot load, a grey building stands in.
+// "Acme Pvt. Ltd." and "ACME" are one company
+export const companyKey = (name) => name.toLowerCase().replace(/\b(private|pvt|limited|ltd|llp|inc|llc)\b/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+const SAVED = new Map(Object.keys(LOGOS).map((name) => [companyKey(name), name]));
+export function Avatar({ name, src, sent }) { // sent: the logo address a live job source gave
+  const [broken, setBroken] = useState(null); // the logo address that failed to load
+  const saved = SAVED.get(companyKey(name));
+  const logo = saved ? "/api/logo?name=" + encodeURIComponent(saved) : sent;
+  if (src) return <img className="avatar" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />;
+  // a picture can fail before the page is ready to hear about it, so a finished, empty one counts as failed too
+  if (logo && logo !== broken) return <img className="avatar real" src={logo} alt="" title={name} referrerPolicy="no-referrer"
+    onError={() => setBroken(logo)} ref={(el) => { if (el?.complete && !el.naturalWidth) setBroken(logo); }} />;
+  return (
+    <span className="avatar none" aria-hidden="true">
+      <svg viewBox="0 0 48 48"><path fill="#e9e5df" d="M0 0h48v48H0z" /><path fill="#9db3c8" d="M18 11h21v37H18z" /><path fill="#56687a" d="M6 26h21v22H6z" /><path fill="#788fa5" d="M18 26h9v22h-9z" /></svg>
+    </span>);
 }
 
 // A filter pill. The real drop-down lies invisibly over it, so it works like any other select.

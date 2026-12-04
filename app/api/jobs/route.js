@@ -13,7 +13,9 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const course = Object.hasOwn(COURSES, body.course) ? body.course : "";
   const ctx = { userAgent: request.headers.get("user-agent") || "", referer: origin + "/" };
-  const total = PROVIDERS.filter((p) => !notRun(p, course)).reduce((n, p) => n + queriesFor(p, course).length, 0);
+  // `logos` asks only the free sources that send company logos
+  const sources = body.logos ? PROVIDERS.filter((p) => p.saved) : PROVIDERS;
+  const total = sources.filter((p) => !notRun(p, course)).reduce((n, p) => n + queriesFor(p, course).length, 0);
 
   // One line of JSON for each finished search, so the page can show jobs while slower searches are still running
   const encoder = new TextEncoder();
@@ -22,7 +24,7 @@ export async function POST(request) {
       // if the page has gone, the searches still finish and are saved for next time
       const send = (data) => { try { controller.enqueue(encoder.encode(JSON.stringify(data) + "\n")); } catch {} };
       send({ total });
-      await Promise.all(PROVIDERS.map(async (p) => send({ report: await search(p, course, ctx, (jobs) => send({ jobs })) })));
+      await Promise.all(sources.map(async (p) => send({ report: await search(p, course, ctx, (jobs) => send({ jobs })) })));
       send({ end: true });
       try { controller.close(); } catch {}
     },
@@ -51,7 +53,7 @@ async function search(p, course, ctx, found) {
       const config = createHash("sha1").update(p.needs.map((k) => process.env[k]).join("|")).digest("hex").slice(0, 8);
       let rows = [];
       try {
-        const r = await cached(`v1-${p.id}-${key}-${config}`, ttl, async () => (await p.run({ query, outside, ...ctx })).filter(Boolean));
+        const r = await cached(`v${p.saved || 1}-${p.id}-${key}-${config}`, ttl, async () => (await p.run({ query, outside, ...ctx })).filter(Boolean));
         fromCache &&= r.cached;
         rows = r.data.map((j) => ({ ...j, fetched: new Date(r.at).toISOString().slice(0, 10) }));
         rows.forEach((j) => urls.add(j.url));

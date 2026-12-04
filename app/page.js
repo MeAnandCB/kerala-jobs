@@ -6,13 +6,16 @@ import { postFields } from "../lib/post";
 import { VERSION, VERSIONS } from "../lib/versions";
 import PostPicker from "./PostPicker";
 import Icon from "./Icon";
+import HomeFeed from "./HomeFeed";
+import MenuLock from "./MenuLock";
+import JobsView, { JOBS_START } from "./JobsView";
 import { useCloudMarks } from "./useCloudMarks";
 import MySheets from "./sheets/MySheets";
 import { useSheets } from "./sheets/useSheets";
 import { useBackup } from "./useBackup";
 import { saveCsv } from "../lib/csv";
 import { connectionChanges, monthTitle } from "../lib/sheets";
-import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape, useStored } from "./parts";
+import { Avatar, Chip, Drawer, RailButton, STATUS, Status, Timeline, day, isNew, nice, soon, statusOf, useEscape, useStored, companyKey } from "./parts";
 
 const norm = (j) => [j.title, j.company, j.city].join("|").toLowerCase().replace(/[^a-z0-9|]/g, "");
 const fullDate = (v) => v === "NA" ? "NA" : new Date(v + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -80,13 +83,27 @@ export default function Home() {
   // The open job is kept in the address (#job=…), so Back returns to the list with its filters
   const [openUrl, setOpenUrl] = useState("");
   const [inSheets, setInSheets] = useState(false); // My Sheets is at #sheets
+  const [inHome, setInHome] = useState(false); // the Home page is at #home
+  const [homeMenu, setHomeMenu] = useState(false); // on Home the side menu stays hidden until asked for
+  const [inJobs, setInJobs] = useState(false); // the Jobs page is at #jobs
+  const [jobsState, setJobsState] = useState(JOBS_START);
+  // The side menu, the job list and My Sheets open only after the password. This is kept in memory, so a refresh locks again.
+  const [unlocked, setUnlocked] = useState(false);
+  const [waiting, setWaiting] = useState(null); // what to do once the password is accepted
+  const guard = (run) => (unlocked ? run() : setWaiting({ run }));
+  // hiding the menu locks again and needs no password; showing it asks every time
+  const toggleMenu = () => { if (!homeMenu) return setWaiting({ run: () => setHomeMenu(true) }); setHomeMenu(false); setUnlocked(false); };
   const listScroll = useRef(0);
   useEffect(() => {
-    const read = () => { setInSheets(location.hash === "#sheets"); let url = ""; try { if (location.hash.startsWith("#job=")) url = decodeURIComponent(location.hash.slice(5)); } catch {} setOpenUrl(url); };
+    const read = () => { setInSheets(location.hash === "#sheets"); setInHome(location.hash === "#home"); setInJobs(location.hash === "#jobs"); let url = ""; try { if (location.hash.startsWith("#job=")) url = decodeURIComponent(location.hash.slice(5)); } catch {} setOpenUrl(url); };
     read(); addEventListener("popstate", read); addEventListener("hashchange", read);
     return () => { removeEventListener("popstate", read); removeEventListener("hashchange", read); };
   }, []);
-  useLayoutEffect(() => { setPicking(false); setHelping(false); window.scrollTo(0, openUrl || inSheets ? 0 : listScroll.current); }, [openUrl, inSheets]);
+  useEffect(() => {
+    if (!mounted || unlocked || openUrl || inHome || inJobs) return; // what is left is the job list or My Sheets
+    history.replaceState(null, "", "#home"); setInSheets(false); setInHome(true);
+  }, [mounted, unlocked, openUrl, inSheets, inHome, inJobs]);
+  useLayoutEffect(() => { setPicking(false); setHelping(false); window.scrollTo(0, openUrl || inSheets || inHome || inJobs ? 0 : listScroll.current); }, [openUrl, inSheets, inHome, inJobs]);
   // the sheets are loaded when first needed, and keep saving after the page is left
   const [wantSheets, setWantSheets] = useState(false);
   const [toConnect, setToConnect] = useStored("kph-verify-waiting", []); // verify marks not yet written to the sheets
@@ -115,7 +132,7 @@ export default function Home() {
     fetch("/api/description?url=" + encodeURIComponent(openUrl)).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d) => keep({ text: d.description })).catch((status) => keep({ failed: true, gone: status === 410 }));
   }, [openUrl]);
-  function openJob(url) { listScroll.current = window.scrollY; history.pushState({ kphJob: true }, "", jobHash(url)); setOpenUrl(url); }
+  function openJob(url) { listScroll.current = window.scrollY; history.pushState({ kphJob: true }, "", jobHash(url)); setOpenUrl(url); setInHome(false); setInJobs(false); }
   function backToList() {
     if (history.state?.kphJob) return history.back();
     history.replaceState(null, "", location.pathname + location.search); setOpenUrl("");
@@ -127,7 +144,9 @@ export default function Home() {
   // earlier entries win; the same title, company and city from two sources shows once
   const all = useMemo(() => {
     const urls = new Set(), keys = new Map();
-    return [...manual, ...snapshot.jobs, ...live, ...extraJobs].filter((j) => {
+    // a company's logo from one live job also serves its jobs that came without one
+    const logos = new Map(live.filter((j) => j.logo).map((j) => [companyKey(j.company), j.logo]));
+    return [...manual, ...snapshot.jobs, ...live, ...extraJobs].map((j) => (!j.logo && logos.has(companyKey(j.company)) ? { ...j, logo: logos.get(companyKey(j.company)) } : j)).filter((j) => {
       const k = norm(j);
       if (urls.has(j.url) || (keys.has(k) && keys.get(k) !== j.source)) return false;
       urls.add(j.url); keys.set(k, j.source); return true;
@@ -152,6 +171,26 @@ export default function Home() {
   const saved = all.filter((j) => marks[j.url]?.saved && (j.closing === "NA" || j.closing >= day()));
   const tally = (fn) => Object.entries(jobs.reduce((o, j) => ((o[fn(j)] = (o[fn(j)] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]);
   const uniq = (k) => [...new Set(all.map((j) => j[k]))].sort();
+
+  // Live jobs saved by an earlier version have no logo. Once in each browser, the logos are fetched for them.
+  const filling = useRef(false);
+  useEffect(() => {
+    if (filling.current || !live.some((j) => !j.logo && ["Himalayas", "Jobicy", "Remotive"].includes(j.source))) return;
+    try { if (localStorage.getItem("kph-logos-filled")) return; } catch { return; }
+    filling.current = true;
+    (async () => {
+      const byUrl = new Map(), byCompany = new Map();
+      let complete = false;
+      const r = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ logos: true }) });
+      if (!r.ok) return;
+      await eachLine(r, (d) => {
+        d.jobs?.filter((j) => j.logo).forEach((j) => { byUrl.set(j.url, j.logo); byCompany.set(companyKey(j.company), j.logo); });
+        if (d.end) complete = true;
+      });
+      setLive((old) => old.map((j) => { const logo = j.logo || byUrl.get(j.url) || byCompany.get(companyKey(j.company)); return logo ? { ...j, logo } : j; }));
+      if (complete && byUrl.size) localStorage.setItem("kph-logos-filled", "1");
+    })().catch(() => {}); // tried again the next time the app is opened
+  }, [live]);
 
   // Jobs are added as each search finishes, so the slow searches don't hold back the others
   async function refresh() {
@@ -217,11 +256,14 @@ export default function Home() {
     ["saved", "Shortlisted", "star", saved.length],
   ];
   const errors = reports.filter((r) => r.state === "error").length;
-  const leaveSheets = () => { history.pushState(null, "", location.pathname + location.search); setInSheets(false); };
-  const showList = () => { if (inSheets) { listScroll.current = 0; leaveSheets(); } else if (openUrl) { listScroll.current = 0; backToList(); } };
-  const openSheets = () => { setPanel(""); if (inSheets) return window.scrollTo(0, 0); if (!openUrl) listScroll.current = window.scrollY; history.pushState(null, "", "#sheets"); setOpenUrl(""); setInSheets(true); };
+  const leaveSheets = () => { history.pushState(null, "", location.pathname + location.search); setInSheets(false); setInHome(false); setInJobs(false); };
+  const showList = () => { if (inSheets || inHome || inJobs) { listScroll.current = 0; leaveSheets(); } else if (openUrl) { listScroll.current = 0; backToList(); } };
+  const openSheets = () => { setPanel(""); if (inSheets) return window.scrollTo(0, 0); if (inList) listScroll.current = window.scrollY; history.pushState(null, "", "#sheets"); setOpenUrl(""); setInHome(false); setInJobs(false); setInSheets(true); };
   const goView = (only) => { set("only", only); setPanel(""); showList(); };
-  const goHome = () => { setF(EMPTY); setShown(60); setPanel(""); if (openUrl || inSheets) showList(); else window.scrollTo(0, 0); };
+  const goHome = () => { setPanel(""); if (inHome) return window.scrollTo(0, 0); if (inList) listScroll.current = window.scrollY; history.pushState(null, "", "#home"); setOpenUrl(""); setInSheets(false); setInJobs(false); setInHome(true); };
+  const goJobs = () => { setPanel(""); if (inList) listScroll.current = window.scrollY; history.pushState(null, "", "#jobs"); setOpenUrl(""); setInSheets(false); setInHome(false); setInJobs(true); };
+  const inList = !openUrl && !inSheets && !inHome && !inJobs;
+  const barred = !unlocked && (inList || inSheets); // reached without the password, as after a refresh
 
   const courseTags = (j) => j.courses.map((c) => <span key={c} className="tag"><i style={{ background: COURSES[c]?.color }} />{COURSES[c]?.name}</span>);
   const openings = (j) => (
@@ -253,7 +295,7 @@ export default function Home() {
       <div className="tags">{courseTags(j)}<span className="tag">{level(j.title)}</span>{openings(j)}</div>
       <Timeline job={j} />
       <div className="card-foot">
-        <Avatar name={j.company} />
+        <Avatar name={j.company} sent={j.logo} />
         <div className="who"><b title={j.company}>{j.company}</b><small>{j.city}</small></div>
         {arrow(j)}
       </div>
@@ -265,7 +307,7 @@ export default function Home() {
       <tbody>{jobs.slice(0, shown).map((j) => { const state = statusOf(j, marks[j.url] || {}); return (
         <tr key={j.url} className={`row ${state}`} onClick={tap(j.url)}>
           <td><Status id={state} /></td>
-          <td className="job">{jobLink(j)}<small>{j.company}</small></td>
+          <td className="job"><div className="job-cell"><Avatar name={j.company} sent={j.logo} /><div>{jobLink(j)}<small>{j.company}</small></div></div></td>
           <td>{j.city}</td><td>{level(j.title)}</td><td className="date">{nice(j.posted)}</td>
           <td className={soon(j) ? "date urgent" : "date"}>{nice(j.closing)}</td><td>{j.source}</td>
           <td><div className="row-actions">{toggles(j)}{openings(j)}{arrow(j)}</div></td>
@@ -331,7 +373,7 @@ export default function Home() {
           <article className={`card ${state}`}>
             <div className="card-head"><span className="origin">{job.source}</span><span className="rule" /><Status id={state} /></div>
             <h2>{job.title}</h2>
-            <div className="card-foot"><Avatar name={job.company} /><div className="who"><b>{job.company}</b><small>{job.city}</small></div></div>
+            <div className="card-foot"><Avatar name={job.company} sent={job.logo} /><div className="who"><b>{job.company}</b><small>{job.city}</small></div></div>
             <div className="tags">{courseTags(job)}<span className="tag">{level(job.title)}</span></div>
             <Timeline job={job} format={fullDate} />
           </article>
@@ -356,6 +398,12 @@ export default function Home() {
         </div>)}
     </>);
   };
+
+  const homePage = () => <HomeFeed menuOpen={homeMenu} onMenu={toggleMenu} jobs={open} marks={marks} mark={mark} verify={verify} jobLink={jobLink} tap={tap} goView={(only) => guard(() => goView(only))} openSheets={() => guard(openSheets)} onJobs={goJobs}
+    onAdd={() => setAdding(true)} onExport={csv} onFetch={refresh} busy={busy} progress={progress} />;
+
+  const jobsPage = () => <JobsView state={jobsState} setState={setJobsState} jobs={open} network={new Set(all.filter((j) => marks[j.url]?.verified).map((j) => j.company))} marks={marks} mark={mark} verify={verify} jobLink={jobLink} openJob={openJob}
+    nav={{ menuOpen: homeMenu, onMenu: toggleMenu, closing: open.filter(soon).length, onHome: goHome, onNetwork: goHome, onNotifications: () => guard(() => goView("closing")), onMe: goHome, onSheets: () => guard(openSheets) }} />;
 
   const bars = (title, rows, field) => (
     <section><h3>{title}</h3>
@@ -391,15 +439,15 @@ export default function Home() {
     </section>));
 
   return (<>
-    <div className={wide ? "shell wide" : "shell"}>
+    <div className={`shell${wide ? " wide" : ""}${!unlocked || ((inHome || inJobs) && !homeMenu) ? " no-rail" : ""}`}>
       <nav className="rail" aria-label="Main">
         <div className="rail-head">
           <span className="rail-title" aria-hidden="true">placement hub</span>
           <RailButton icon="sidebar" label={wide ? "Collapse menu" : "Expand menu"} expanded={wide} onClick={() => setWide(!wide)} />
         </div>
-        <RailButton icon="home" label="Home, clear all filters" name="Home" onClick={goHome} />
+        <RailButton icon="home" label="Home" name="Home" active={inHome} on={inHome} onClick={goHome} />
         <hr />
-        {views.map(([k, name, icon, n]) => <RailButton key={name} icon={icon} label={`${name} (${n})`} name={name} count={n} active={!openUrl && !inSheets && f.only === k} on={!openUrl && !inSheets && f.only === k && k !== ""} badge={k === "closing" || k === "saved" ? n : 0} onClick={() => goView(k)} />)}
+        {views.map(([k, name, icon, n]) => <RailButton key={name} icon={icon} label={`${name} (${n})`} name={name} count={n} active={inList && f.only === k} on={inList && f.only === k && k !== ""} badge={k === "closing" || k === "saved" ? n : 0} onClick={() => goView(k)} />)}
         <RailButton icon="chart" label="Insights: cities and sources" name="Insights" active={panel === "insights"} onClick={() => setPanel("insights")} />
         <RailButton icon="sheet" label="My Sheets: placements and monthly report" name="My Sheets" active={inSheets} on={inSheets} onClick={openSheets} />
         <div className="space"><span className="brand" aria-hidden="true">placement hub</span></div>
@@ -410,10 +458,10 @@ export default function Home() {
         </button>
         <div className="rail-user"><span className="me" title="Luminar Technolab">LT</span><span className="rail-name">Luminar Technolab</span></div>
       </nav>
-      <main className="page">{inSheets ? <MySheets sheets={sheets} backup={backup} say={say} verified={all.filter((j) => marks[j.url]?.verified).map((j) => ({ add: true, date: marks[j.url].verified, job: { url: j.url, title: j.title, company: j.company } }))} /> : openUrl ? detailPage() : listPage()}</main>
+      <main className="page">{barred ? homePage() : inSheets ? <MySheets sheets={sheets} backup={backup} say={say} verified={all.filter((j) => marks[j.url]?.verified).map((j) => ({ add: true, date: marks[j.url].verified, job: { url: j.url, title: j.title, company: j.company } }))} /> : inHome ? homePage() : inJobs ? jobsPage() : openUrl ? detailPage() : listPage()}</main>
     </div>
 
-    {!inSheets && <div className="help">
+    {!inSheets && !barred && <div className="help">
       {helping && (
         <div className="help-card" role="dialog" aria-label="Help">
           <h3>Card colours</h3>
@@ -447,6 +495,7 @@ export default function Home() {
         <div className="choose full"><button type="button" className="btn" onClick={() => setAdding(false)}>Cancel</button><button className="btn dark">Add opening</button></div>
       </form></div>)}
     {job && picking && <PostPicker fields={postFields(job, text)} onCopy={copyPost} onClose={() => setPicking(false)} />}
+    {waiting && <MenuLock onClose={() => setWaiting(null)} onOpen={() => { setWaiting(null); setUnlocked(true); waiting.run(); }} />}
     {toast && <div className="toast" role="status">{toast}</div>}
   </>);
 }

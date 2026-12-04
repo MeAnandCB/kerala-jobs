@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 180">
+<ellipse cx="110" cy="170" rx="100" ry="6" fill="#e0dcd4"/>
+<!-- server rack -->
+<rect x="92" y="14" width="62" height="154" rx="4" fill="#33475b"/>
+<g fill="#1d2b3a"><rect x="99" y="24" width="48" height="22" rx="2"/><rect x="99" y="52" width="48" height="22" rx="2"/><rect x="99" y="80" width="48" height="22" rx="2"/><rect x="99" y="108" width="48" height="52" rx="2"/></g>
+<g fill="#7fd6a4"><circle cx="106" cy="35" r="2.5"/><circle cx="115" cy="35" r="2.5"/><circle cx="106" cy="63" r="2.5"/><circle cx="106" cy="91" r="2.5"/></g>
+<g fill="#f2a65a"><circle cx="115" cy="63" r="2.5"/><circle cx="115" cy="91" r="2.5"/></g>
+<g stroke="#8fa3b8" stroke-width="2"><path d="M127 35h14M127 63h14M127 91h14M106 122h34M106 134h34M106 146h34"/></g>
+<!-- loose cables -->
+<g fill="none" stroke-width="2.5" stroke-linecap="round"><path d="M70 82c4 40 22 58 38 44" stroke="#d9534f"/><path d="M66 82c-2 52 34 76 52 56" stroke="#e8a33d"/></g>
+<!-- standing person with a laptop on a stand -->
+<path d="M26 98h18l-2 68h-7l-1-48-4 48h-7z" fill="#46688c"/>
+<path d="M24 60c0-9 22-9 22 0l1 42H23z" fill="#f3f1ec" stroke="#cfc9bd"/>
+<path d="M42 66l20 12" stroke="#8d5a3b" stroke-width="6" stroke-linecap="round"/>
+<circle cx="35" cy="41" r="10" fill="#8d5a3b"/><path d="M25 40c-1-16 22-16 20-2-6-6-12-3-20 2z" fill="#26201d"/>
+<path d="M52 78h30v5H52z" fill="#5b6b7a"/><path d="M66 83v82M54 167h26" stroke="#5b6b7a" stroke-width="4"/>
+<path d="M60 58h20l3 20H63z" fill="#cdd8e3" stroke="#5b6b7a" stroke-width="2"/>
+<path d="M22 167h14M36 167h12" stroke="#26201d" stroke-width="5" stroke-linecap="round"/>
+<!-- kneeling person fixing the rack -->
+<path d="M174 130l26 8-4 28h-9l1-20-26 6-4 14h-10l5-26z" fill="#35507a"/>
+<path d="M172 90c14-6 28 4 28 20l-2 30h-26z" fill="#f3f1ec" stroke="#cfc9bd"/>
+<path d="M176 102l-30 12" stroke="#e9b99a" stroke-width="6" stroke-linecap="round"/>
+<circle cx="180" cy="76" r="10" fill="#e9b99a"/><path d="M170 74c2-17 26-13 22 6l6 18c-10 0-14-8-13-18-4-8-9-9-15-6z" fill="#e7c35c"/>
+<path d="M146 168h12M186 168h14" stroke="#26201d" stroke-width="5" stroke-linecap="round"/>
+</svg>

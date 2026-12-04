@@ -214,3 +214,7 @@ td.job{min-width:230px}td.job a{font-weight:600}td.date{white-space:nowrap}.row-
 }
 @media(max-width:420px){.modal.fields label{grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+
+/* a company's own logo: shown whole, on white */
+img.avatar.real{object-fit:contain;background:#fff;border:1px solid #e0dfdc;border-radius:8px;padding:2px;box-sizing:border-box}

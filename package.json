@@ -5,7 +5,7 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
-    "update-jobs": "node scripts/update-parks.mjs",
+    "update-jobs": "node scripts/update-parks.mjs && node scripts/update-logos.mjs",
     "connect-firebase": "node --no-warnings scripts/connect-firebase.mjs"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "pptxgenjs": "^4.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "read-excel-file": "^9.3.20"
+    "read-excel-file": "^9.3.20",
+    "sharp": "^0.35.5"
   }
 }
