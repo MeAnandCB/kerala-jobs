@@ -1,5 +1,5 @@
 // The Home page: the open jobs laid out as a social-network feed (top bar, profile, posts, side lists).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { COURSES, level } from "../lib/courses";
 import FeedNav from "./FeedNav";
 import Icon from "./Icon";
@@ -27,6 +27,19 @@ export default function HomeFeed({ menuOpen, onMenu, jobs, marks, mark, verify, 
   const [following, setFollowing] = useState({});
   const [hidden, setHidden] = useState({}); // announcements closed until the page is left
   const [detail, setDetail] = useState(""); // which of the two figures is opened
+  // Each side column scrolls with the page until its last box is in view, then stays there while the posts go on
+  const cols = useRef(null);
+  useEffect(() => {
+    const sides = [...cols.current.querySelectorAll(":scope > aside")];
+    const place = () => {
+      const under = cols.current.previousElementSibling.offsetHeight + 12; // just below the top bar
+      sides.forEach((side) => { side.style.top = `${Math.min(under, window.innerHeight - side.offsetHeight - 12)}px`; });
+    };
+    const watch = new ResizeObserver(place);
+    sides.forEach((side) => watch.observe(side));
+    addEventListener("resize", place); place();
+    return () => { watch.disconnect(); removeEventListener("resize", place); };
+  }, []);
   const pick = (c) => { setCourse(c); setShown(20); };
   const feed = jobs.filter((j) => (!course || j.courses.includes(course)) && `${j.title} ${j.company} ${j.city}`.toLowerCase().includes(q.toLowerCase())).sort(byPosted);
   const count = {
@@ -77,7 +90,7 @@ export default function HomeFeed({ menuOpen, onMenu, jobs, marks, mark, verify, 
         onHome={toTop} onNetwork={() => show("feed-people")} onJobs={onJobs} onNotifications={() => goView("closing")}
         onMe={() => { toTop(); show("feed-profile"); }} onSheets={openSheets} onClosing={() => goView("closing")} />
 
-      <div className="feed-cols">
+      <div className="feed-cols" ref={cols}>
         <aside className="feed-left">
           <section id="feed-profile" className="box profile">
             <div className="cover" />

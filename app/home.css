@@ -152,3 +152,6 @@ img.avatar.real{padding:2px}
 .card-foot img.avatar.real,.job-cell img.avatar.real,.list .company img.avatar.real{padding:2px;border:1px solid #e0dfdc;object-fit:contain;background:#fff}
 .job-cell{display:flex;align-items:center;gap:12px}.job-cell>div{min-width:0}
 .list .company>div>a{display:block;font-weight:600;font-size:13px}.list .company>div>a:hover{color:var(--feed-blue);text-decoration:underline}.list .company small{display:block}
+
+/* the side columns stay put once their end is reached; HomeFeed.js works out where */
+.feed-cols>aside{position:sticky}
